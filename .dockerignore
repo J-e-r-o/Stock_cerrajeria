@@ -1,0 +1,21 @@
+# Build artifacts
+target/
+build/
+
+# Secretos: nunca dentro de la imagen
+keys/
+.env
+*.pem
+
+# Herramientas / IDE
+.git/
+.idea/
+.claude/
+.vscode/
+*.iml
+mvnw.cmd
+.mvn/
+
+# Docs
+README.md
+*.md
