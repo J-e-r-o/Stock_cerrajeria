@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+
+# ---------- build ----------
+FROM node:26-alpine AS build
+WORKDIR /build
+
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+
+COPY . .
+RUN npm run build
+
+# ---------- runtime ----------
+FROM node:26-alpine AS runtime
+WORKDIR /app
+
+# Static server; vite preview is not meant for production
+RUN npm install -g serve@14.2.8
+
+COPY --from=build /build/dist /app/dist
+
+USER node
+ENV WEB_PORT=3000
+EXPOSE 3000
+
+# -s: unknown paths fall back to index.html (client-side routing)
+CMD ["sh", "-c", "exec serve -s dist -l tcp://0.0.0.0:$WEB_PORT"]

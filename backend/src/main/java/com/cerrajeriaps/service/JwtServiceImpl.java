@@ -123,19 +123,19 @@ public class JwtServiceImpl implements JwtService {
     private String buildToken(Map<String, Object> extraClaims, String id, long expiration) {
         Instant now = Instant.now();
         return Jwts.builder()
-                .setClaims(extraClaims)
-                .setSubject(id)
+                .claims(extraClaims)
+                .subject(id)
                 .claim(Claims.ISSUED_AT, now.getEpochSecond())
                 .claim(Claims.EXPIRATION, now.plusMillis(expiration).getEpochSecond())
-                .signWith(this.privateKey, SignatureAlgorithm.RS256)
+                .signWith(this.privateKey, Jwts.SIG.RS256)
                 .compact();
     }
 
     private Claims extractAllClaims(String token) {
-        return Jwts.parserBuilder()
-                .setSigningKey(this.publicKey).build()
-                .parseClaimsJws(token)
-                .getBody();
+        return Jwts.parser()
+                .verifyWith(this.publicKey).build()
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
     private KeyPair generateKeyPair() {
