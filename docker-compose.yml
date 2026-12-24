@@ -17,9 +17,7 @@ services:
 
   app:
     build: ./backend
-    env_file:
-      - path: .env
-        required: false
+    env_file: .env
     environment:
       DB_HOST: db:5432
       SERVER_PORT: ${SERVER_PORT:-8080}

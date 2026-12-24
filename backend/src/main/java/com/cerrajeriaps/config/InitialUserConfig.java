@@ -21,12 +21,11 @@ public class InitialUserConfig {
             @Value("${app.initial-user.name}") String name,
             @Value("${app.initial-user.email}") String email,
             @Value("${app.initial-user.password}") String password) {
+        if (name.isBlank() || email.isBlank() || password.isBlank()) {
+            throw new IllegalStateException("ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD are required: set them in .env");
+        }
         return args -> {
             if (userRepository.count() > 0) {
-                return;
-            }
-            if (email.isBlank() || password.isBlank()) {
-                logger.warn("No users exist and ADMIN_EMAIL/ADMIN_PASSWORD are not set: nobody can log in");
                 return;
             }
             userService.createUser(UserRequest.builder().name(name).email(email).password(password).build());
