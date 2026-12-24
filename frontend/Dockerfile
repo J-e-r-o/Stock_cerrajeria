@@ -8,7 +8,9 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY . .
-RUN npm run build
+# Empty: relative /api/... (vite dev proxy or nginx); set when the backend is on another origin
+ARG VITE_API_URL=
+RUN VITE_API_URL=$VITE_API_URL npm run build
 
 # ---------- runtime ----------
 FROM node:26-alpine AS runtime

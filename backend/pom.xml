@@ -64,6 +64,12 @@
             <scope>runtime</scope>
 		</dependency>
 
+		<!-- DB WEB CONSOLE (dev only, see application-dev.properties) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-h2console</artifactId>
+		</dependency>
+
 		<!-- MAPSTRUCT -->
 		<dependency>
 			<groupId>org.mapstruct</groupId>
