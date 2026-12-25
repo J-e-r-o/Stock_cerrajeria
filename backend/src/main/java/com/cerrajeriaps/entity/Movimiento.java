@@ -1,0 +1,64 @@
+package com.cerrajeriaps.entity;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.hibernate.annotations.Check;
+
+import java.time.OffsetDateTime;
+
+@Entity
+@Table(name = "movimiento")
+@Getter
+@Setter
+@NoArgsConstructor
+@Check(constraints = """
+        tipo IN ('entrada', 'venta', 'consumo', 'perdida', 'transferencia', 'ajuste')
+        AND (canal IS NULL OR canal IN ('mostrador', 'mercado_libre', 'shopify'))
+        AND (tipo = 'venta' OR (cliente_id IS NULL AND canal IS NULL AND nro_orden IS NULL))
+        AND (
+            (tipo = 'entrada' AND almacen_origen_id IS NULL AND almacen_destino_id IS NOT NULL)
+            OR (tipo IN ('venta', 'consumo', 'perdida') AND almacen_origen_id IS NOT NULL AND almacen_destino_id IS NULL)
+            OR (tipo = 'transferencia' AND almacen_origen_id IS NOT NULL AND almacen_destino_id IS NOT NULL AND almacen_origen_id <> almacen_destino_id)
+            OR (tipo = 'ajuste' AND ((almacen_origen_id IS NULL) <> (almacen_destino_id IS NULL)))
+        )
+        """)
+public class Movimiento {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private OffsetDateTime fecha;
+
+    @Column(nullable = false)
+    private String tipo;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "almacen_origen_id")
+    private Almacen almacenOrigen;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "almacen_destino_id")
+    private Almacen almacenDestino;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cliente_id")
+    private Cliente cliente;
+
+    private String canal;
+
+    @Column(name = "nro_orden")
+    private String nroOrden;
+
+    private String descripcion;
+
+    @PrePersist
+    void asignarFechaSiFalta() {
+        if (fecha == null) {
+            fecha = OffsetDateTime.now();
+        }
+    }
+}

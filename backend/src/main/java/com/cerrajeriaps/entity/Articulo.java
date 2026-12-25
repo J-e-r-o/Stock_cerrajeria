@@ -1,0 +1,49 @@
+package com.cerrajeriaps.entity;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.hibernate.annotations.Check;
+
+import java.math.BigDecimal;
+
+@Entity
+@Table(name = "articulo")
+@Getter
+@Setter
+@NoArgsConstructor
+@Check(constraints = "(precio_venta IS NULL OR precio_venta >= 0) AND "
+        + "(ultimo_precio_compra IS NULL OR ultimo_precio_compra >= 0) "
+        + "AND stock_minimo >= 0 AND estado IN ('activo', 'inactivo')")
+public class Articulo {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true)
+    private String sku;
+
+    @Column(nullable = false)
+    private String nombre;
+
+    private String marca;
+    private String color;
+    private String descripcion;
+
+    @Column(name = "imagen_url")
+    private String imagenUrl;
+
+    @Column(name = "precio_venta", precision = 12, scale = 2)
+    private BigDecimal precioVenta;
+
+    @Column(name = "ultimo_precio_compra", precision = 12, scale = 2)
+    private BigDecimal ultimoPrecioCompra;
+
+    @Column(name = "stock_minimo", nullable = false)
+    private Integer stockMinimo = 0;
+
+    @Column(nullable = false)
+    private String estado = "activo";
+}

@@ -1,0 +1,38 @@
+package com.cerrajeriaps.dto.request;
+
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+
+@Data
+@NoArgsConstructor
+public class ArticuloRequest {
+    @NotBlank
+    @Size(max = 255)
+    private String sku;
+    @NotBlank
+    @Size(max = 255)
+    private String nombre;
+    @Size(max = 255)
+    private String marca;
+    @Size(max = 255)
+    private String color;
+    private String descripcion;
+    private String imagenUrl;
+    @PositiveOrZero
+    private BigDecimal precioVenta;
+    @PositiveOrZero
+    private BigDecimal ultimoPrecioCompra;
+    @NotNull
+    @PositiveOrZero
+    private Integer stockMinimo;
+    @NotBlank
+    @Size(max = 50)
+    private String estado;
+}

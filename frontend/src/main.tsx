@@ -8,8 +8,10 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import Layout from './Layout'
 import Login from './pages/Login'
+import Inventario from './pages/Inventario'
+import Movimientos from './pages/Movimientos'
+import Catalogos from './pages/Catalogos'
 import Section from './pages/Section'
-import { sections } from './sections'
 import { theme } from './theme'
 
 const router = createBrowserRouter([
@@ -17,7 +19,11 @@ const router = createBrowserRouter([
   {
     Component: Layout,
     children: [
-      ...sections.map(({ path, label }) => ({ path, element: <Section title={label} /> })),
+      { path: '/', element: <Section title="Panel" /> },
+      { path: '/inventario', element: <Inventario /> },
+      { path: '/movimientos', element: <Movimientos /> },
+      { path: '/catalogos', element: <Catalogos /> },
+      { path: '/informes', element: <Section title="Informes" /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

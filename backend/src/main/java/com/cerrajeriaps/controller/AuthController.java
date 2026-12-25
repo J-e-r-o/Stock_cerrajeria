@@ -5,6 +5,7 @@ import com.cerrajeriaps.dto.response.LoginResponse;
 import com.cerrajeriaps.dto.response.TokenResponse;
 import com.cerrajeriaps.service.interfaces.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,7 +20,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest dto){
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest dto){
         LoginResponse response = authService.login(dto);
         return ResponseEntity.ok(response);
     }
