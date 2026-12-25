@@ -10,23 +10,27 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Instant;
-import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.function.Function;
 
 @Service
 public class JwtServiceImpl implements JwtService {
     private static final Logger logger = LoggerFactory.getLogger(JwtServiceImpl.class);
+    private static final String PASSWORD_CLAIM = "pwd";
     private final PrivateKey privateKey;
     private final PublicKey publicKey;
     @Value("${security.jwt.expiration-time}")
@@ -59,7 +63,7 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public String generateToken(User user) {
-        return this.generateToken(new HashMap<>(), user.getEmail());
+        return this.generateToken(Map.of(PASSWORD_CLAIM, fingerprint(user.getPassword())), user.getEmail());
     }
 
     @Override
@@ -76,10 +80,27 @@ public class JwtServiceImpl implements JwtService {
     public boolean isTokenValid(String token, UserDetails userDetails) {
         try {
             String username = this.extractUsername(token);
-            return username.equals(userDetails.getUsername()) && !this.isTokenExpired(token);
+            return username.equals(userDetails.getUsername()) && !this.isTokenExpired(token)
+                    && this.matchesPassword(token, userDetails.getPassword());
         } catch (JwtException e) {
             logger.warn("Token expired during validation {}", e.getMessage());
             return false;
+        }
+    }
+
+    @Override
+    public boolean matchesPassword(String token, String encodedPassword) {
+        return fingerprint(encodedPassword).equals(
+                this.extractClaim(token, claims -> claims.get(PASSWORD_CLAIM, String.class)));
+    }
+
+    /** Digest of the salted hash: it changes with every password change and does not expose the hash. */
+    private static String fingerprint(String encodedPassword) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(encodedPassword.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 

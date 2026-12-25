@@ -12,10 +12,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-import java.util.Map;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -73,13 +71,9 @@ class SecurityConfigTest {
 
     @Test
     void validTokenPassesSecurity() throws Exception {
-        String email = userRepository.findAll().getFirst().getEmail();
-        String token = jwtService.generateToken(Map.of(), email);
+        String token = jwtService.generateToken(userRepository.findAll().getFirst());
 
-        int status = mvc.perform(delete("/api/v1/user/" + UUID.randomUUID()).header("Authorization", "Bearer " + token))
-                .andReturn().getResponse().getStatus();
-
-        assertNotEquals(401, status);
-        assertNotEquals(403, status);
+        mvc.perform(get("/api/v1/user").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
     }
 }

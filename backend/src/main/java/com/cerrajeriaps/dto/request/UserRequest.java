@@ -13,6 +13,9 @@ public class UserRequest {
 
     private String password;
 
+    /** Only for PUT /user/me, required to change the password. */
+    private String currentPassword;
+
     @Email
     private String email;
 }

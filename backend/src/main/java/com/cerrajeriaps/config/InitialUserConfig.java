@@ -25,11 +25,16 @@ public class InitialUserConfig {
             throw new IllegalStateException("ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD are required: set them in .env");
         }
         return args -> {
-            if (userRepository.count() > 0) {
-                return;
+            if (userRepository.count() == 0) {
+                userService.createUser(UserRequest.builder().name(name).email(email).password(password).build());
+                logger.info("Initial user created: {}", email);
             }
-            userService.createUser(UserRequest.builder().name(name).email(email).password(password).build());
-            logger.info("Initial user created: {}", email);
+            if (!userRepository.existsByAdminTrue()) {
+                userRepository.findByEmail(email).ifPresentOrElse(user -> {
+                    user.setAdmin(true);
+                    userRepository.save(user);
+                }, () -> logger.warn("There is no admin: set ADMIN_EMAIL to the email of an existing user"));
+            }
         };
     }
 }

@@ -1,5 +1,6 @@
 import Logout from '@mui/icons-material/Logout'
 import Menu from '@mui/icons-material/Menu'
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import {
   AppBar,
   Box,
@@ -25,7 +26,7 @@ const WIDTH = 260
 export default function Layout() {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const session = getSession()
+  const [session, setSession] = useState(getSession)
 
   if (!session) return <Navigate to="/login" replace />
 
@@ -78,6 +79,15 @@ export default function Layout() {
             {session.email}
           </Typography>
         </Box>
+        <IconButton
+          component={NavLink}
+          to="/ajustes"
+          onClick={() => setOpen(false)}
+          aria-label="Ajustes de usuario"
+          sx={{ color: 'inherit' }}
+        >
+          <SettingsOutlined />
+        </IconButton>
         <IconButton onClick={handleLogout} aria-label="Cerrar sesión" sx={{ color: 'inherit' }}>
           <Logout />
         </IconButton>
@@ -117,7 +127,7 @@ export default function Layout() {
 
       <Box component="main" sx={{ flex: 1, minWidth: 0, p: { xs: 2, md: 4 } }}>
         <Toolbar sx={{ display: { md: 'none' } }} />
-        <Outlet />
+        <Outlet context={setSession} />
       </Box>
     </Box>
   )
