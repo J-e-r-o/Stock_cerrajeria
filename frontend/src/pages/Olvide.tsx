@@ -1,0 +1,32 @@
+import { Alert, Button, Link, TextField } from '@mui/material'
+import { useMutation } from '@tanstack/react-query'
+import type { FormEvent } from 'react'
+import { Link as RouterLink } from 'react-router'
+import { api } from '../api'
+import AuthCard from '../AuthCard'
+
+export default function Olvide() {
+  const send = useMutation({
+    mutationFn: (body: object) => api<void>('/api/v1/auth/forgot-password', { method: 'POST', body: JSON.stringify(body) }),
+  })
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    send.mutate(Object.fromEntries(new FormData(event.currentTarget)))
+  }
+
+  return (
+    <AuthCard title="Recuperar contraseña" onSubmit={submit}>
+      {send.isError && <Alert severity="error">No se pudo enviar el pedido. Probá de nuevo.</Alert>}
+      {send.isSuccess ? (
+        <Alert severity="success">Si el email tiene un usuario, te va a llegar un correo para cambiar la contraseña.</Alert>
+      ) : (
+        <>
+          <TextField name="email" type="email" label="Email" autoComplete="username" required autoFocus fullWidth />
+          <Button type="submit" variant="contained" size="large" loading={send.isPending} fullWidth>Enviar correo</Button>
+        </>
+      )}
+      <Link component={RouterLink} to="/login" variant="body2" sx={{ textAlign: 'center' }}>Volver a ingresar</Link>
+    </AuthCard>
+  )
+}

@@ -73,7 +73,7 @@ class SecurityConfigTest {
     void validTokenPassesSecurity() throws Exception {
         String token = jwtService.generateToken(userRepository.findAll().getFirst());
 
-        mvc.perform(get("/api/v1/user").header("Authorization", "Bearer " + token))
+        mvc.perform(get("/api/v1/articulos").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
     }
 }

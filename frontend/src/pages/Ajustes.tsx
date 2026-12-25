@@ -7,15 +7,16 @@ import { useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router'
 import { api } from '../api'
 import { getSession, saveSession, type Session } from '../auth'
+import NewPasswordFields from '../NewPasswordFields'
 
 function useSaveUser(onSaved: () => void) {
   const queryClient = useQueryClient()
   const setSession = useOutletContext<(session: Session) => void>()
   return useMutation({
     mutationFn: (body: object) => api<Session>('/api/v1/user/me', { method: 'PUT', body: JSON.stringify(body) }),
-    onSuccess: ({ token, name, email }) => {
+    onSuccess: ({ token, name, email, admin }) => {
       // The previous token stops working when the password changes
-      const session = { token, name, email }
+      const session = { token, name, email, admin }
       saveSession(session)
       setSession(session)
       queryClient.invalidateQueries({ queryKey: ['usuarios'] })
@@ -64,15 +65,12 @@ export default function Ajustes() {
 }
 
 function PasswordForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
-  const [password, setPassword] = useState('')
-  const [repeat, setRepeat] = useState('')
-  const mismatch = repeat !== '' && password !== repeat
   const save = useSaveUser(onSaved)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const currentPassword = new FormData(event.currentTarget).get('currentPassword')
-    if (password === repeat) save.mutate({ currentPassword, password })
+    const form = new FormData(event.currentTarget)
+    save.mutate({ currentPassword: form.get('currentPassword'), password: form.get('password') })
   }
 
   return (
@@ -82,31 +80,12 @@ function PasswordForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
         <Stack spacing={2} sx={{ mt: 1 }}>
           {save.isError && <Alert severity="error">{save.error.message}</Alert>}
           <TextField name="currentPassword" label="Contraseña actual" type="password" required autoFocus autoComplete="current-password" />
-          <TextField
-            label="Contraseña nueva"
-            type="password"
-            required
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            // The API ignores blank passwords, so spaces alone would look saved without being changed
-            slotProps={{ htmlInput: { pattern: '.*\\S.*', title: 'No puede tener solo espacios' } }}
-          />
-          <TextField
-            label="Repetir contraseña nueva"
-            type="password"
-            required
-            autoComplete="new-password"
-            value={repeat}
-            onChange={(e) => setRepeat(e.target.value)}
-            error={mismatch}
-            helperText={mismatch && 'Las contraseñas no coinciden'}
-          />
+          <NewPasswordFields />
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel}>Cancelar</Button>
-        <Button type="submit" variant="contained" loading={save.isPending} disabled={mismatch}>Guardar</Button>
+        <Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button>
       </DialogActions>
     </Box>
   )

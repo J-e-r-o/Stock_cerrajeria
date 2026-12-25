@@ -35,9 +35,7 @@ public class User {
     @NotBlank(message = "Password is necessary")
     private String password;
 
-    private Integer salary;
-
-    /** Can modify and delete other users. Set at startup, never from a request. */
+    /** Manages the users. The first one is set at startup; after that, only another admin can grant it. */
     @ColumnDefault("false")
     @Column(nullable = false)
     private boolean admin;

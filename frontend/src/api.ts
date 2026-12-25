@@ -9,7 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-const API = import.meta.env.VITE_API_URL ?? ''
+export const API = import.meta.env.VITE_API_URL ?? ''
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const session = getSession()

@@ -10,8 +10,8 @@ import java.util.UUID;
 public interface UserService {
     List<UserResponse> findAll();
     UserResponse createUser(UserRequest userRequest);
-    UserResponse updateUser(UserRequest userRequest, UUID publicId);
+    UserResponse updateUser(UserRequest userRequest, UUID publicId, String currentEmail);
     /** Returns a new token: changing the password invalidates the previous ones. */
     LoginResponse updateCurrentUser(UserRequest userRequest, String email);
-    void deleteUser(UUID publicId);
+    void deleteUser(UUID publicId, String currentEmail);
 }

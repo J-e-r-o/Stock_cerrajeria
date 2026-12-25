@@ -8,11 +8,13 @@ import com.cerrajeriaps.exception.UserNotFoundException;
 import com.cerrajeriaps.mapper.UserMapper;
 import com.cerrajeriaps.repository.UserRepository;
 import com.cerrajeriaps.service.interfaces.JwtService;
+import com.cerrajeriaps.service.interfaces.MailService;
 import com.cerrajeriaps.service.interfaces.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -31,6 +33,9 @@ public class UserServiceImpl implements UserService {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired
+    private MailService mailService;
+
     public UserServiceImpl(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
@@ -40,18 +45,22 @@ public class UserServiceImpl implements UserService {
         return userRepository.findAll().stream().map(userMapper::toResponse).toList();
     }
 
+    // Transactional: if the invitation cannot be sent, the user is not created and can be added again
     @Override
+    @Transactional
     public UserResponse createUser(UserRequest userRequest){
         // Checked here and not in UserRequest: updateUser accepts missing fields
-        if (isBlank(userRequest.getName()) || isBlank(userRequest.getEmail()) || isBlank(userRequest.getPassword())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nombre, email y contraseña son obligatorios");
+        if (isBlank(userRequest.getName()) || isBlank(userRequest.getEmail())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nombre y email son obligatorios");
         }
         if (this.userRepository.existsByEmail(userRequest.getEmail())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya existe un usuario con ese email");
         }
         
         User user = userMapper.toEntity(userRequest);
-        user.setPassword(this.passwordEncoder.encode(userRequest.getPassword()));
+        // Without a password, nobody knows this random one: the user chooses theirs from the invitation
+        boolean invite = isBlank(userRequest.getPassword());
+        user.setPassword(this.passwordEncoder.encode(invite ? UUID.randomUUID().toString() : userRequest.getPassword()));
 
         try {
             user = this.userRepository.save(user);
@@ -59,13 +68,23 @@ public class UserServiceImpl implements UserService {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error saving the user " + e.getMessage());
         }
 
+        if (invite) {
+            mailService.sendInvitation(user);
+        }
+
         return userMapper.toResponse(user);
 
     }
 
     @Override
-    public UserResponse updateUser(UserRequest userRequest, UUID publicId){
+    public UserResponse updateUser(UserRequest userRequest, UUID publicId, String currentEmail){
         User user = userRepository.findByPublicId(publicId).orElseThrow(()-> new UserNotFoundException("User not found."));
+        if (userRequest.getAdmin() != null) {
+            if (!userRequest.getAdmin() && user.getEmail().equals(currentEmail)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "No podés dejar de ser administrador: tiene que quitártelo otro");
+            }
+            user.setAdmin(userRequest.getAdmin());
+        }
         return userMapper.toResponse(update(user, userRequest));
     }
 
@@ -77,7 +96,13 @@ public class UserServiceImpl implements UserService {
             user.setName(userRequest.getName());
         }
 
-        if (userRequest.getEmail() != null) {
+        if (userRequest.getEmail() != null && !userRequest.getEmail().equals(user.getEmail())) {
+            if (userRequest.getEmail().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El email es obligatorio");
+            }
+            if (userRepository.existsByEmail(userRequest.getEmail())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya existe un usuario con ese email");
+            }
             user.setEmail(userRequest.getEmail());
         }
 
@@ -98,12 +123,15 @@ public class UserServiceImpl implements UserService {
         // The email is the token subject: changing it here would log the user out
         userRequest.setEmail(null);
         user = update(user, userRequest);
-        return new LoginResponse(jwtService.generateToken(user), user.getEmail(), user.getName(), null);
+        return new LoginResponse(jwtService.generateToken(user), user.getEmail(), user.getName(), null, user.isAdmin());
     }
 
     @Override
-    public void deleteUser(UUID publicId){
+    public void deleteUser(UUID publicId, String currentEmail){
         User user =  userRepository.findByPublicId(publicId).orElseThrow(()-> new UserNotFoundException("User not found."));
+        if (user.getEmail().equals(currentEmail)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No podés eliminar tu propio usuario");
+        }
         userRepository.delete(user);
     }
 

@@ -4,6 +4,7 @@ import com.cerrajeriaps.entity.User;
 import io.jsonwebtoken.Claims;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.function.Function;
@@ -23,6 +24,12 @@ public interface JwtService {
 
     /** False when the password changed after the token was issued. */
     boolean matchesPassword(String token, String encodedPassword);
+
+    /** For the links sent by mail: only lets the user choose a password, it is not a session. */
+    String generatePasswordLinkToken(User user, Duration validity);
+
+    /** False when the link was already used, because the password changed. */
+    boolean matchesPasswordLink(String token, String encodedPassword);
 
     boolean isTokenExpired(String token);
 

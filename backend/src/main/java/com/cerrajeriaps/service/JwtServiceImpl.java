@@ -22,6 +22,7 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
@@ -31,6 +32,8 @@ import java.util.function.Function;
 public class JwtServiceImpl implements JwtService {
     private static final Logger logger = LoggerFactory.getLogger(JwtServiceImpl.class);
     private static final String PASSWORD_CLAIM = "pwd";
+    // Different claim, so that a mailed link is not a session and a session is not a mailed link
+    private static final String PASSWORD_LINK_CLAIM = "link";
     private final PrivateKey privateKey;
     private final PublicKey publicKey;
     @Value("${security.jwt.expiration-time}")
@@ -90,8 +93,21 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public boolean matchesPassword(String token, String encodedPassword) {
-        return fingerprint(encodedPassword).equals(
-                this.extractClaim(token, claims -> claims.get(PASSWORD_CLAIM, String.class)));
+        return this.claimMatches(token, PASSWORD_CLAIM, encodedPassword);
+    }
+
+    @Override
+    public String generatePasswordLinkToken(User user, Duration validity) {
+        return this.buildToken(Map.of(PASSWORD_LINK_CLAIM, fingerprint(user.getPassword())), user.getEmail(), validity.toMillis());
+    }
+
+    @Override
+    public boolean matchesPasswordLink(String token, String encodedPassword) {
+        return this.claimMatches(token, PASSWORD_LINK_CLAIM, encodedPassword);
+    }
+
+    private boolean claimMatches(String token, String claim, String encodedPassword) {
+        return fingerprint(encodedPassword).equals(this.extractClaim(token, claims -> claims.get(claim, String.class)));
     }
 
     /** Digest of the salted hash: it changes with every password change and does not expose the hash. */

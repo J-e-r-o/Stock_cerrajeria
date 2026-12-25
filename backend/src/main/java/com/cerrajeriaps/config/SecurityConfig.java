@@ -64,6 +64,12 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/verify",
+                                "/api/v1/auth/forgot-password",
+                                "/api/v1/auth/check-link",
+                                "/api/v1/auth/reset-password",
+
+                                // JwtChannelInterceptor checks the token: browsers cannot send it in the handshake
+                                "/ws",
 
                                 // API docs (disabled in prod)
                                 "/swagger-ui.html",
@@ -71,8 +77,7 @@ public class SecurityConfig {
                                 "/v3/api-docs/**"
                         ).permitAll()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/user/me").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/user/*").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/user/*").hasAuthority("ADMIN")
+                        .requestMatchers("/api/v1/user/**").hasAuthority("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(e -> e

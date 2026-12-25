@@ -1,12 +1,17 @@
 package com.cerrajeriaps.service;
 
+import com.cerrajeriaps.dto.request.ResetPasswordRequest;
 import com.cerrajeriaps.dto.response.TokenResponse;
 import com.cerrajeriaps.entity.User;
 import com.cerrajeriaps.repository.UserRepository;
+import com.cerrajeriaps.service.interfaces.MailService;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -18,8 +23,9 @@ class AuthServiceImplTest {
     private static final User USER = User.builder().email("user@test.com").password("hash").build();
 
     private final UserRepository userRepository = mock(UserRepository.class);
+    private final MailService mailService = mock(MailService.class);
     private final JwtServiceImpl jwtService = jwtService(60_000);
-    private final AuthServiceImpl authService = new AuthServiceImpl(userRepository, null, jwtService);
+    private final AuthServiceImpl authService = new AuthServiceImpl(userRepository, null, jwtService, mailService);
 
     private static JwtServiceImpl jwtService(long expirationMillis) {
         JwtServiceImpl service = new JwtServiceImpl("missing-private.pem", "missing-public.pem");
@@ -60,6 +66,29 @@ class AuthServiceImplTest {
                 .thenReturn(Optional.of(User.builder().email("user@test.com").password("new-hash").build()));
 
         assertFalse(verify("Bearer " + token).isVerified());
+    }
+
+    @Test
+    void repeatedResetRequestsSendOneMail() {
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(USER));
+
+        authService.forgotPassword("user@test.com");
+        authService.forgotPassword("user@test.com");
+
+        Mockito.verify(mailService).sendPasswordReset(USER);
+    }
+
+    @Test
+    void expiredLinkCannotResetPassword() {
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(USER));
+        ResetPasswordRequest request = new ResetPasswordRequest();
+        request.setPassword("nueva");
+        request.setToken(jwtService.generatePasswordLinkToken(USER, Duration.ofMinutes(-1)));
+
+        assertThrows(ResponseStatusException.class, () -> authService.resetPassword(request));
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> authService.checkPasswordLink(request.getToken()));
+        assertTrue(error.getReason().contains("venció"));
     }
 
     @Test

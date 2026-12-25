@@ -13,6 +13,9 @@ public class UserRequest {
 
     private String password;
 
+    /** Ignored in PUT /user/me. */
+    private Boolean admin;
+
     /** Only for PUT /user/me, required to change the password. */
     private String currentPassword;
 

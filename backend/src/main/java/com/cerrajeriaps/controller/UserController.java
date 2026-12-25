@@ -38,14 +38,15 @@ public class UserController {
     }
 
     @PutMapping("/{publicId}")
-    public ResponseEntity<UserResponse> updateUser(@Valid @RequestBody UserRequest userRequest, @PathVariable UUID publicId) {
-        UserResponse response = userService.updateUser(userRequest, publicId);
+    public ResponseEntity<UserResponse> updateUser(@Valid @RequestBody UserRequest userRequest, @PathVariable UUID publicId,
+                                                   Principal principal) {
+        UserResponse response = userService.updateUser(userRequest, publicId, principal.getName());
         return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/{publicId}")
-    public ResponseEntity<Void> deleteUser(@PathVariable UUID publicId) {
-        userService.deleteUser(publicId);
+    public ResponseEntity<Void> deleteUser(@PathVariable UUID publicId, Principal principal) {
+        userService.deleteUser(publicId, principal.getName());
         return ResponseEntity.noContent().build();
     }
 
