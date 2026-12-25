@@ -27,8 +27,19 @@ export default function Inventario() {
   const [editing, setEditing] = useState<Articulo | null>(null)
   const [relationsArticle, setRelationsArticle] = useState<Articulo | null>(null)
   const [formError, setFormError] = useState('')
+  const [busqueda, setBusqueda] = useState('')
+  const [categoriaId, setCategoriaId] = useState('')
 
-  const articulos = useQuery({ queryKey: ['articulos'], queryFn: () => api<Articulo[]>('/api/v1/articulos') })
+  const articulos = useQuery({
+    queryKey: ['articulos', busqueda, categoriaId],
+    queryFn: () => {
+      const params = new URLSearchParams()
+      if (busqueda.trim()) params.set('q', busqueda.trim())
+      if (categoriaId) params.set('categoriaId', categoriaId)
+      const query = params.toString()
+      return api<Articulo[]>(`/api/v1/articulos${query ? `?${query}` : ''}`)
+    },
+  })
   const stock = useQuery({ queryKey: ['stock'], queryFn: () => api<Stock[]>('/api/v1/stock') })
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api<Categoria[]>('/api/v1/categorias') })
   const proveedores = useQuery({ queryKey: ['proveedores'], queryFn: () => api<Proveedor[]>('/api/v1/proveedores') })
@@ -95,6 +106,34 @@ export default function Inventario() {
       </Stack>
       {(articulos.isError || stock.isError) && <Alert severity="error" sx={{ mb: 2 }}>No se pudo cargar inventario o stock.</Alert>}
 
+      <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+          <TextField
+            label="Buscar por SKU, nombre, marca o color"
+            value={busqueda}
+            onChange={(event) => setBusqueda(event.target.value)}
+            sx={{ flex: 1 }}
+          />
+          <TextField
+            label="Categoría"
+            select
+            value={categoriaId}
+            onChange={(event) => setCategoriaId(event.target.value)}
+            sx={{ minWidth: 220 }}
+          >
+            <MenuItem value="">Todas</MenuItem>
+            {categorias.data?.map((categoria) => (
+              <MenuItem key={categoria.id} value={categoria.id}>{categoria.nombre}</MenuItem>
+            ))}
+          </TextField>
+          {(busqueda || categoriaId) && (
+            <Button variant="outlined" onClick={() => { setBusqueda(''); setCategoriaId('') }}>
+              Limpiar
+            </Button>
+          )}
+        </Stack>
+      </Paper>
+
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
         {articulos.isLoading ? <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box> : (
           <Table>
@@ -117,6 +156,9 @@ export default function Inventario() {
                   </TableCell>
                 </TableRow>
               ))}
+              {!articulos.data?.length && (
+                <TableRow><TableCell colSpan={6} align="center">No se encontraron artículos.</TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
         )}

@@ -33,6 +33,7 @@ type Articulo = { id: number; sku: string; nombre: string }
 export default function Movimientos() {
   const queryClient = useQueryClient()
   const [result, setResult] = useState<string>()
+  const [tipoSeleccionado, setTipoSeleccionado] = useState('entrada')
   const movimientos = useQuery({ queryKey: ['movimientos'], queryFn: () => api<Movimiento[]>('/api/v1/movimientos') })
   const almacenes = useQuery({ queryKey: ['almacenes'], queryFn: () => api<Almacen[]>('/api/v1/almacenes') })
   const articulos = useQuery({ queryKey: ['articulos'], queryFn: () => api<Articulo[]>('/api/v1/articulos') })
@@ -55,11 +56,14 @@ export default function Movimientos() {
     const tipo = String(form.get('tipo'))
     const origen = form.get('origen') ? Number(form.get('origen')) : undefined
     const destino = form.get('destino') ? Number(form.get('destino')) : undefined
+    const canal = tipo === 'venta' ? String(form.get('canal') || 'mostrador') : undefined
+    const nroOrden = tipo === 'venta' ? String(form.get('nroOrden') || '') || undefined : undefined
     create.mutate({
       tipo,
       almacenOrigenId: origen,
       almacenDestinoId: destino,
-      canal: tipo === 'venta' ? 'mostrador' : undefined,
+      canal,
+      nroOrden,
       descripcion: form.get('descripcion') || undefined,
       lineas: [{ articuloId: Number(form.get('articulo')), cantidad: Number(form.get('cantidad')) }],
     })
@@ -73,7 +77,7 @@ export default function Movimientos() {
         <Typography variant="h6" sx={{ mb: 2 }}>Registrar movimiento</Typography>
         <Box component="form" onSubmit={submit}>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-            <TextField name="tipo" label="Tipo" select defaultValue="entrada" sx={{ minWidth: 160 }}>
+            <TextField name="tipo" label="Tipo" select value={tipoSeleccionado} onChange={(event) => setTipoSeleccionado(event.target.value)} sx={{ minWidth: 160 }}>
               {['entrada', 'venta', 'consumo', 'perdida', 'transferencia', 'ajuste'].map((tipo) =>
                 <MenuItem key={tipo} value={tipo}>{tipo}</MenuItem>)}
             </TextField>
@@ -82,7 +86,24 @@ export default function Movimientos() {
                 <MenuItem key={articulo.id} value={articulo.id}>{articulo.sku} - {articulo.nombre}</MenuItem>
               ))}
             </TextField>
-            <TextField name="cantidad" label="Cantidad" type="number" required defaultValue={1} sx={{ width: 120 }} />
+            <TextField
+              name="cantidad"
+              label={tipoSeleccionado === 'ajuste' ? 'Cantidad real contada' : 'Cantidad'}
+              type="number"
+              required
+              defaultValue={1}
+              sx={{ width: tipoSeleccionado === 'ajuste' ? 180 : 120 }}
+            />
+            {tipoSeleccionado === 'venta' && (
+              <>
+                <TextField name="canal" label="Canal" select defaultValue="mostrador" sx={{ minWidth: 180 }}>
+                  <MenuItem value="mostrador">Mostrador</MenuItem>
+                  <MenuItem value="mercado_libre">Mercado Libre</MenuItem>
+                  <MenuItem value="shopify">Shopify</MenuItem>
+                </TextField>
+                <TextField name="nroOrden" label="N.º de orden" sx={{ minWidth: 160 }} />
+              </>
+            )}
             <TextField name="origen" label="Origen" select sx={{ minWidth: 180 }}>
               <MenuItem value="">Ninguno</MenuItem>
               {almacenes.data?.map((almacen) => <MenuItem key={almacen.id} value={almacen.id}>{almacen.nombre}</MenuItem>)}

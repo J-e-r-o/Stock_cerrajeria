@@ -11,7 +11,9 @@ import Login from './pages/Login'
 import Inventario from './pages/Inventario'
 import Movimientos from './pages/Movimientos'
 import Catalogos from './pages/Catalogos'
-import Section from './pages/Section'
+import Panel from './pages/Panel'
+import InventarioFisico from './pages/InventarioFisico'
+import Informes from './pages/Informes'
 import { theme } from './theme'
 
 const router = createBrowserRouter([
@@ -19,11 +21,12 @@ const router = createBrowserRouter([
   {
     Component: Layout,
     children: [
-      { path: '/', element: <Section title="Panel" /> },
+      { path: '/', element: <Panel /> },
       { path: '/inventario', element: <Inventario /> },
       { path: '/movimientos', element: <Movimientos /> },
+      { path: '/inventario-fisico', element: <InventarioFisico /> },
       { path: '/catalogos', element: <Catalogos /> },
-      { path: '/informes', element: <Section title="Informes" /> },
+      { path: '/informes', element: <Informes /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

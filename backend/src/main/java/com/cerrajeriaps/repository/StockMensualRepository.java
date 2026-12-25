@@ -9,6 +9,7 @@ import java.util.List;
 
 public interface StockMensualRepository extends JpaRepository<StockMensual, StockMensualId> {
     List<StockMensual> findById_Periodo(LocalDate periodo);
+    List<StockMensual> findById_PeriodoAndId_AlmacenId(LocalDate periodo, Long almacenId);
     List<StockMensual> findById_ArticuloId(Long articuloId);
     List<StockMensual> findById_AlmacenId(Long almacenId);
 }

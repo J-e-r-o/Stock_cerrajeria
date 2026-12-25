@@ -6,6 +6,7 @@ import com.cerrajeriaps.service.interfaces.MovimientoService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,6 +21,7 @@ public class MovimientoController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('USER')")
     public ResponseEntity<MovimientoResponse> create(@Valid @RequestBody MovimientoRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }

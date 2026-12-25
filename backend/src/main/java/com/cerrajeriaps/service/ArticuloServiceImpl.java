@@ -60,6 +60,12 @@ public class ArticuloServiceImpl implements ArticuloService {
     }
 
     @Override
+    public List<ArticuloResponse> search(String q, Long categoriaId) {
+        String normalized = q == null || q.trim().isEmpty() ? null : q.trim();
+        return repository.search(normalized, categoriaId).stream().map(mapper::toResponse).toList();
+    }
+
+    @Override
     public void delete(Long id) {
         repository.delete(findEntity(id));
     }
