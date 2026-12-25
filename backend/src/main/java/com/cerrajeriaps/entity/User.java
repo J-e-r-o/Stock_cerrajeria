@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.UuidGenerator;
 
 import java.util.UUID;
@@ -35,6 +36,11 @@ public class User {
     private String password;
 
     private Integer salary;
+
+    /** Can modify and delete other users. Set at startup, never from a request. */
+    @ColumnDefault("false")
+    @Column(nullable = false)
+    private boolean admin;
 
     @NotBlank(message = "Email is necessary")
     @Email(message = "Invalid email")

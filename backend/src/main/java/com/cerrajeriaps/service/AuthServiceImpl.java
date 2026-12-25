@@ -62,7 +62,10 @@ public class AuthServiceImpl implements AuthService {
         }
         String token = authHeader.substring(7);
         try {
-            if (userRepository.existsByEmail(jwtService.extractUsername(token))) {
+            boolean current = userRepository.findByEmail(jwtService.extractUsername(token))
+                    .filter(user -> jwtService.matchesPassword(token, user.getPassword()))
+                    .isPresent();
+            if (current) {
                 return new TokenResponse(true, jwtService.extractEmisionDate(token), jwtService.extractExpiration(token));
             }
         } catch (JwtException e) {

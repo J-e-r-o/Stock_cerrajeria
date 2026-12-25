@@ -1,4 +1,5 @@
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined'
+import BadgeOutlined from '@mui/icons-material/BadgeOutlined'
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined'
 import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined'
 import SwapHoriz from '@mui/icons-material/SwapHoriz'
@@ -11,5 +12,6 @@ export const sections = [
   { path: '/movimientos', label: 'Movimientos', icon: <SwapHoriz /> },
   { path: '/inventario-fisico', label: 'Inventario físico', icon: <FactCheckOutlined /> },
   { path: '/catalogos', label: 'Catálogos', icon: <SettingsOutlined /> },
+  { path: '/personal', label: 'Personal', icon: <BadgeOutlined /> },
   { path: '/informes', label: 'Informes', icon: <AssessmentOutlined /> },
 ]

@@ -21,6 +21,9 @@ public interface JwtService {
 
     boolean isTokenValid(String token, UserDetails userDetails);
 
+    /** False when the password changed after the token was issued. */
+    boolean matchesPassword(String token, String encodedPassword);
+
     boolean isTokenExpired(String token);
 
     Instant extractExpiration(String token);

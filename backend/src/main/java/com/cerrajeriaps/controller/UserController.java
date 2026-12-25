@@ -1,6 +1,7 @@
 package com.cerrajeriaps.controller;
 
 import com.cerrajeriaps.dto.request.UserRequest;
+import com.cerrajeriaps.dto.response.LoginResponse;
 import com.cerrajeriaps.dto.response.UserResponse;
 import com.cerrajeriaps.service.interfaces.UserService;
 import jakarta.validation.Valid;
@@ -9,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -18,10 +21,20 @@ public class UserController {
     @Autowired
     private UserService userService;
 
+    @GetMapping
+    public ResponseEntity<List<UserResponse>> findAll() {
+        return ResponseEntity.ok(userService.findAll());
+    }
+
     @PostMapping("/create")
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserRequest dto) {
         UserResponse user = userService.createUser(dto);
         return new ResponseEntity<>(user, HttpStatus.CREATED);
+    }
+
+    @PutMapping("/me")
+    public ResponseEntity<LoginResponse> updateCurrentUser(@Valid @RequestBody UserRequest userRequest, Principal principal) {
+        return ResponseEntity.ok(userService.updateCurrentUser(userRequest, principal.getName()));
     }
 
     @PutMapping("/{publicId}")

@@ -1,18 +1,21 @@
 package com.cerrajeriaps.service;
 
 import com.cerrajeriaps.dto.response.TokenResponse;
+import com.cerrajeriaps.entity.User;
 import com.cerrajeriaps.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AuthServiceImplTest {
+
+    private static final User USER = User.builder().email("user@test.com").password("hash").build();
 
     private final UserRepository userRepository = mock(UserRepository.class);
     private final JwtServiceImpl jwtService = jwtService(60_000);
@@ -34,9 +37,9 @@ class AuthServiceImplTest {
 
     @Test
     void validTokenOfExistingUserIsVerified() {
-        when(userRepository.existsByEmail("user@test.com")).thenReturn(true);
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(USER));
 
-        TokenResponse response = verify("Bearer " + jwtService.generateToken(Map.of(), "user@test.com"));
+        TokenResponse response = verify("Bearer " + jwtService.generateToken(USER));
 
         assertTrue(response.isVerified());
         assertNotNull(response.getEmittedDate());
@@ -45,9 +48,18 @@ class AuthServiceImplTest {
 
     @Test
     void validTokenOfDeletedUserIsNotVerified() {
-        when(userRepository.existsByEmail("user@test.com")).thenReturn(false);
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.empty());
 
-        assertFalse(verify("Bearer " + jwtService.generateToken(Map.of(), "user@test.com")).isVerified());
+        assertFalse(verify("Bearer " + jwtService.generateToken(USER)).isVerified());
+    }
+
+    @Test
+    void tokenIssuedBeforePasswordChangeIsNotVerified() {
+        String token = jwtService.generateToken(USER);
+        when(userRepository.findByEmail("user@test.com"))
+                .thenReturn(Optional.of(User.builder().email("user@test.com").password("new-hash").build()));
+
+        assertFalse(verify("Bearer " + token).isVerified());
     }
 
     @Test
@@ -60,16 +72,16 @@ class AuthServiceImplTest {
 
     @Test
     void expiredTokenIsNotVerified() {
-        when(userRepository.existsByEmail("user@test.com")).thenReturn(true);
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(USER));
         ReflectionTestUtils.setField(jwtService, "jwtExpiration", -60_000L);
 
-        assertFalse(verify("Bearer " + jwtService.generateToken(Map.of(), "user@test.com")).isVerified());
+        assertFalse(verify("Bearer " + jwtService.generateToken(USER)).isVerified());
     }
 
     @Test
     void tokenSignedWithAnotherKeyIsNotVerified() {
-        when(userRepository.existsByEmail("user@test.com")).thenReturn(true);
+        when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(USER));
 
-        assertFalse(verify("Bearer " + jwtService(60_000).generateToken(Map.of(), "user@test.com")).isVerified());
+        assertFalse(verify("Bearer " + jwtService(60_000).generateToken(USER)).isVerified());
     }
 }

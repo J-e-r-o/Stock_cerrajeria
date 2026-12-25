@@ -1,10 +1,14 @@
-type Session = { token: string; name: string; email: string }
+export type Session = { token: string; name: string; email: string }
 
 const KEY = 'session'
 
 export function getSession(): Session | null {
   const raw = localStorage.getItem(KEY)
   return raw ? JSON.parse(raw) : null
+}
+
+export function saveSession(session: Session) {
+  localStorage.setItem(KEY, JSON.stringify(session))
 }
 
 export function logout() {
@@ -29,6 +33,6 @@ export async function login(email: string, password: string): Promise<Session> {
     throw new Error(OFFLINE)
   })
   const session = { token, name, email }
-  localStorage.setItem(KEY, JSON.stringify(session))
+  saveSession(session)
   return session
 }
