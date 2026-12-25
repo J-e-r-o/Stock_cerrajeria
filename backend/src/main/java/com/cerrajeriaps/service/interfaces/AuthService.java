@@ -9,6 +9,9 @@ import jakarta.servlet.http.HttpServletRequest;
 public interface AuthService {
     LoginResponse login(LoginRequest request);
 
+    /** Only for users who connected that Google account before. */
+    LoginResponse loginWithGoogle(String credential);
+
     TokenResponse verifyUser(HttpServletRequest request);
 
     void forgotPassword(String email);

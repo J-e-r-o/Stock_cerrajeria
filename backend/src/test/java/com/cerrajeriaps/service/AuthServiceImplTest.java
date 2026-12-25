@@ -25,7 +25,7 @@ class AuthServiceImplTest {
     private final UserRepository userRepository = mock(UserRepository.class);
     private final MailService mailService = mock(MailService.class);
     private final JwtServiceImpl jwtService = jwtService(60_000);
-    private final AuthServiceImpl authService = new AuthServiceImpl(userRepository, null, jwtService, mailService);
+    private final AuthServiceImpl authService = new AuthServiceImpl(userRepository, null, jwtService, mailService, null);
 
     private static JwtServiceImpl jwtService(long expirationMillis) {
         JwtServiceImpl service = new JwtServiceImpl("missing-private.pem", "missing-public.pem");

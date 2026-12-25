@@ -20,5 +20,5 @@ public class LoginResponse {
 
     private String message;
 
-    private boolean admin;
+    private boolean google;
 }

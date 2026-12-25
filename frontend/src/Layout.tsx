@@ -52,7 +52,7 @@ export default function Layout() {
       </Stack>
 
       <List component="nav" sx={{ flex: 1 }}>
-        {sections.filter((section) => !section.admin || session.admin).map(({ path, label, icon }) => (
+        {sections.map(({ path, label, icon }) => (
           <ListItemButton
             key={path}
             component={NavLink}

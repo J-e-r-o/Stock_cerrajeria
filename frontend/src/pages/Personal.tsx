@@ -1,16 +1,18 @@
 import {
-  Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogTitle, FormControlLabel, IconButton, Paper, Snackbar, Stack, Table, TableBody,
+  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent,
+  DialogTitle, IconButton, Paper, Snackbar, Stack, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
 import EditOutlined from '@mui/icons-material/EditOutlined'
+import LinkOff from '@mui/icons-material/LinkOff'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { getSession } from '../auth'
+import GoogleLogo from '../GoogleLogo'
 
-type Usuario = { publicId: string; name: string; email: string; admin: boolean }
+type Usuario = { publicId: string; name: string; email: string; google: boolean }
 
 export default function Personal() {
   const queryClient = useQueryClient()
@@ -33,6 +35,14 @@ export default function Personal() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['usuarios'] }),
   })
 
+  const disconnect = useMutation({
+    mutationFn: (usuario: Usuario) => api<void>(`/api/v1/user/${usuario.publicId}/google`, { method: 'DELETE' }),
+    onSuccess: (_, usuario) => {
+      queryClient.invalidateQueries({ queryKey: ['usuarios'] })
+      setMessage(`Google desconectado de ${usuario.name}`)
+    },
+  })
+
   function openForm(usuario: Usuario | null) {
     setEditing(usuario)
     save.reset()
@@ -42,7 +52,7 @@ export default function Personal() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    save.mutate({ name: form.get('name'), email: form.get('email'), admin: form.has('admin') })
+    save.mutate({ name: form.get('name'), email: form.get('email') })
   }
 
   return (
@@ -53,23 +63,34 @@ export default function Personal() {
       </Stack>
       {usuarios.isError && <Alert severity="error" sx={{ mb: 2 }}>No se pudo cargar el personal.</Alert>}
       {remove.isError && <Alert severity="error" sx={{ mb: 2 }}>{remove.error.message}</Alert>}
+      {disconnect.isError && <Alert severity="error" sx={{ mb: 2 }}>{disconnect.error.message}</Alert>}
 
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
         {usuarios.isLoading ? <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box> : (
           <Table>
             <TableHead><TableRow>
-              <TableCell>Nombre</TableCell><TableCell>Email</TableCell><TableCell>Rol</TableCell>
+              <TableCell>Nombre</TableCell><TableCell>Email</TableCell>
               <TableCell align="right">Acciones</TableCell>
             </TableRow></TableHead>
             <TableBody>
               {usuarios.data?.map((usuario) => (
                 <TableRow key={usuario.publicId}>
-                  <TableCell>{usuario.name}</TableCell><TableCell>{usuario.email}</TableCell>
-                  <TableCell>{usuario.admin ? 'Administrador' : 'Empleado'}</TableCell>
+                  <TableCell>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                      <span>{usuario.name}</span>
+                      {usuario.google && <GoogleLogo />}
+                    </Stack>
+                  </TableCell>
+                  <TableCell>{usuario.email}</TableCell>
                   <TableCell align="right">
                     {/* Your own user is changed in Ajustes */}
                     {usuario.email === getSession()?.email ? 'Tu usuario' : (
                       <>
+                        {usuario.google && (
+                          <IconButton title="Desconectar Google" aria-label={`Desconectar Google de ${usuario.name}`} onClick={() => {
+                            if (window.confirm(`¿Desconectar el Google de ${usuario.name}? Se cierran sus sesiones y va a entrar con su contraseña.`)) disconnect.mutate(usuario)
+                          }}><LinkOff /></IconButton>
+                        )}
                         <IconButton aria-label={`Editar ${usuario.name}`} onClick={() => openForm(usuario)}><EditOutlined /></IconButton>
                         <IconButton aria-label={`Eliminar ${usuario.name}`} onClick={() => {
                           if (window.confirm(`¿Eliminar a ${usuario.name}? No va a poder ingresar más.`)) remove.mutate(usuario)
@@ -92,7 +113,6 @@ export default function Personal() {
               {save.isError && <Alert severity="error">{save.error.message}</Alert>}
               <TextField name="name" label="Nombre" required autoComplete="off" defaultValue={editing?.name ?? ''} />
               <TextField name="email" label="Email" type="email" required autoComplete="off" defaultValue={editing?.email ?? ''} />
-              <FormControlLabel control={<Checkbox name="admin" defaultChecked={editing?.admin} />} label="Administrador: puede gestionar el personal" />
               {!editing && <Typography variant="body2" color="text.secondary">Le va a llegar un correo para elegir su contraseña.</Typography>}
             </Stack>
           </DialogContent>

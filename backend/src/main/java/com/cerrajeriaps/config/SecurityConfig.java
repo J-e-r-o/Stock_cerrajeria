@@ -6,7 +6,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -63,6 +62,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/google",
                                 "/api/v1/auth/verify",
                                 "/api/v1/auth/forgot-password",
                                 "/api/v1/auth/check-link",
@@ -76,8 +76,6 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**"
                         ).permitAll()
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/user/me").authenticated()
-                        .requestMatchers("/api/v1/user/**").hasAuthority("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(e -> e
@@ -111,8 +109,9 @@ public class SecurityConfig {
         return username -> userRepository.findByEmail(username)
                 .map(user -> org.springframework.security.core.userdetails.User
                         .withUsername(user.getEmail())
-                        .password(user.getPassword())
-                        .authorities(user.isAdmin() ? new String[]{"USER", "ADMIN"} : new String[]{"USER"})
+                        // Only used to check the session token: AuthServiceImpl checks the password
+                        .password(user.sessionKey())
+                        .authorities("USER")
                         .build()
                 )
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));

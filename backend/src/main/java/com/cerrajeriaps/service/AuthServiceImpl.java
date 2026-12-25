@@ -7,6 +7,7 @@ import com.cerrajeriaps.dto.response.TokenResponse;
 import com.cerrajeriaps.entity.User;
 import com.cerrajeriaps.repository.UserRepository;
 import com.cerrajeriaps.service.interfaces.AuthService;
+import com.cerrajeriaps.service.interfaces.GoogleService;
 import com.cerrajeriaps.service.interfaces.JwtService;
 import com.cerrajeriaps.service.interfaces.MailService;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -37,6 +38,8 @@ public class AuthServiceImpl implements AuthService {
 
     private final MailService mailService;
 
+    private final GoogleService googleService;
+
     private static final Duration RESET_COOLDOWN = Duration.ofMinutes(1);
 
     private static final int MAX_LOGIN_ATTEMPTS = 10;
@@ -52,11 +55,12 @@ public class AuthServiceImpl implements AuthService {
     private final Map<String, Instant> lastResetMail = new HashMap<>();
 
     public AuthServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
-                           MailService mailService) {
+                           MailService mailService, GoogleService googleService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.mailService = mailService;
+        this.googleService = googleService;
     }
 
     @Override
@@ -77,6 +81,17 @@ public class AuthServiceImpl implements AuthService {
         }
         loginAttempts.remove(request.getEmail());
 
+        return openSession(user);
+    }
+
+    @Override
+    public LoginResponse loginWithGoogle(String credential) {
+        return openSession(userRepository.findByGoogleId(googleService.accountId(credential))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Esa cuenta de Google no está conectada. Ingresá con tu contraseña y conectala desde Ajustes.")));
+    }
+
+    private LoginResponse openSession(User user) {
         String jwtToken = jwtService.generateToken(user);
 
         return new LoginResponse(
@@ -84,7 +99,7 @@ public class AuthServiceImpl implements AuthService {
                 user.getEmail(),
                 user.getName(),
                 "User " + user.getEmail() + " logged successfully",
-                user.isAdmin());
+                user.getGoogleId() != null);
     }
 
     /** Counted before checking the password, so simultaneous attempts cannot exceed the limit. */
@@ -104,7 +119,7 @@ public class AuthServiceImpl implements AuthService {
         String token = authHeader.substring(7);
         try {
             boolean current = userRepository.findByEmail(jwtService.extractUsername(token))
-                    .filter(user -> jwtService.matchesPassword(token, user.getPassword()))
+                    .filter(user -> jwtService.matchesSession(token, user.sessionKey()))
                     .isPresent();
             if (current) {
                 return new TokenResponse(true, jwtService.extractEmisionDate(token), jwtService.extractExpiration(token));

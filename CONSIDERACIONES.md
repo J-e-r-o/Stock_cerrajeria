@@ -16,6 +16,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 | Tiempo real | **WebSocket (STOMP)**: los cambios de stock llegan al instante a todos los dispositivos | Resuelve el pendiente "¿alcanza con refresco automático?" |
 | Usuarios | Cuentas **individuales**, por invitación. Sin registro público | Resuelve el pendiente "¿individuales o compartida?" |
 | Correos | **Gmail** por SMTP, con contraseña de aplicación | No estaba en el doc |
+| Ingreso con Google | Opcional: cada usuario conecta su cuenta y la contraseña sigue sirviendo | No estaba en el doc |
 
 ---
 
@@ -30,9 +31,9 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 | Movimientos | Entrada, venta (con canal y n.º de orden), consumo, pérdida, transferencia y ajuste |
 | Inventario físico | Cierre mensual por artículo y almacén, con CSV e impresión |
 | Catálogos | Almacenes, proveedores, categorías y clientes |
-| Personal | Alta con invitación por correo, edición, baja y rol de cada usuario. Solo para administradores |
+| Personal | Alta con invitación por correo, edición y baja de usuarios |
 | Informes | Ventas y stock por categoría, entradas y salidas por fecha, con CSV e impresión |
-| Ajustes | Cada usuario cambia su nombre y su contraseña |
+| Ajustes | Cada usuario cambia su nombre y su contraseña, y conecta o desconecta su cuenta de Google |
 
 ### 1.2 Reglas de stock
 
@@ -53,11 +54,12 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 ### 1.4 Usuarios y seguridad
 
 - Todo pide sesión, menos ingresar, verificar el token y recuperar la contraseña.
-- El primer usuario se crea al arrancar con `ADMIN_EMAIL`/`ADMIN_PASSWORD` si no hay ninguno. Si nadie es administrador, pasa a serlo el usuario que tenga ese email.
-- Solo los administradores ven Personal, y desde ahí invitan, editan, borran y nombran a otros administradores.
-- Un administrador no se puede borrar ni quitarse el rol a sí mismo, así siempre queda al menos uno.
+- El primer usuario se crea al arrancar con `ADMIN_EMAIL`/`ADMIN_PASSWORD` si no hay ninguno.
+- Por ahora no hay roles: todos los usuarios ven Personal y pueden invitar, editar y borrar a los demás. Nadie se puede borrar a sí mismo.
 - El login responde lo mismo si el email no existe o si la contraseña está mal. Después de 10 intentos con un email, lo bloquea 15 minutos.
 - Al cambiar la contraseña se cierran las demás sesiones de ese usuario.
+- **Google:** se puede conectar cualquier cuenta, aunque el email sea otro, pero cada una sirve para un solo usuario. Para conectar o desconectar se pide la contraseña. Con una cuenta sin conectar no se puede entrar.
+- Desde Personal se puede desconectar el Google de otro usuario. Conectar o desconectar cierra las demás sesiones de ese usuario.
 - La sesión dura 1 hora y se guarda en `localStorage`. No hay refresh token.
 
 ### 1.5 Correos
@@ -97,6 +99,8 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 - El límite de intentos de ingreso es por email: alguien que conozca el email de otro puede bloquearle el ingreso 15 minutos. Las sesiones abiertas siguen andando, y recuperar la contraseña lo desbloquea.
 - El conteo de intentos está en memoria: se reinicia con el backend y no se comparte entre varias instancias.
+- Al no haber roles, cualquier usuario puede borrar a otro o cambiarle el email, y con eso pedir una contraseña nueva y entrar con esa cuenta.
+- Si le roban a alguien su cuenta de Google y su email del sistema es ese mismo Gmail, desconectar Google no alcanza: podrían pedir una contraseña nueva por correo. Hay que cambiarle también el email desde Personal.
 - Los movimientos no guardan quién los hizo.
 
 ### 3.3 Correos
@@ -107,7 +111,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 3.4 Repo y tests
 
-- Hay 49 tests del backend: movimientos, concurrencia de stock, tiempo real, seguridad, usuarios y correos. **Panel, Informes y el cierre mensual no tienen tests**, y el frontend tampoco.
+- Hay 51 tests del backend: movimientos, concurrencia de stock, tiempo real, seguridad, usuarios y correos. **Panel, Informes y el cierre mensual no tienen tests**, y el frontend tampoco.
 - Los tests necesitan PostgreSQL en `localhost:5432` con una base `stock_test`, y algunos usan la base del `.env`. Testcontainers está en el `pom.xml` pero no se usa; serviría para que corran solos, también en CI.
 - `backend/mvnw.cmd` está en el repo pero faltan `mvnw` y `.mvn/wrapper/`: el wrapper de Maven no funciona.
 - Panel, Informes y el cierre mensual tienen la lógica en el controlador; el resto del backend usa servicios.

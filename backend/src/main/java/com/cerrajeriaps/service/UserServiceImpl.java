@@ -1,5 +1,6 @@
 package com.cerrajeriaps.service;
 
+import com.cerrajeriaps.dto.request.GoogleAccountRequest;
 import com.cerrajeriaps.dto.request.UserRequest;
 import com.cerrajeriaps.dto.response.LoginResponse;
 import com.cerrajeriaps.dto.response.UserResponse;
@@ -7,6 +8,7 @@ import com.cerrajeriaps.entity.User;
 import com.cerrajeriaps.exception.UserNotFoundException;
 import com.cerrajeriaps.mapper.UserMapper;
 import com.cerrajeriaps.repository.UserRepository;
+import com.cerrajeriaps.service.interfaces.GoogleService;
 import com.cerrajeriaps.service.interfaces.JwtService;
 import com.cerrajeriaps.service.interfaces.MailService;
 import com.cerrajeriaps.service.interfaces.UserService;
@@ -35,6 +37,9 @@ public class UserServiceImpl implements UserService {
 
     @Autowired
     private MailService mailService;
+
+    @Autowired
+    private GoogleService googleService;
 
     public UserServiceImpl(UserRepository userRepository) {
         this.userRepository = userRepository;
@@ -77,14 +82,8 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public UserResponse updateUser(UserRequest userRequest, UUID publicId, String currentEmail){
+    public UserResponse updateUser(UserRequest userRequest, UUID publicId){
         User user = userRepository.findByPublicId(publicId).orElseThrow(()-> new UserNotFoundException("User not found."));
-        if (userRequest.getAdmin() != null) {
-            if (!userRequest.getAdmin() && user.getEmail().equals(currentEmail)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "No podés dejar de ser administrador: tiene que quitártelo otro");
-            }
-            user.setAdmin(userRequest.getAdmin());
-        }
         return userMapper.toResponse(update(user, userRequest));
     }
 
@@ -116,14 +115,44 @@ public class UserServiceImpl implements UserService {
     @Override
     public LoginResponse updateCurrentUser(UserRequest userRequest, String email) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found."));
-        if (!isBlank(userRequest.getPassword()) && (isBlank(userRequest.getCurrentPassword())
-                || !passwordEncoder.matches(userRequest.getCurrentPassword(), user.getPassword()))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contraseña actual es incorrecta");
+        if (!isBlank(userRequest.getPassword())) {
+            checkPassword(user, userRequest.getCurrentPassword());
         }
         // The email is the token subject: changing it here would log the user out
         userRequest.setEmail(null);
         user = update(user, userRequest);
-        return new LoginResponse(jwtService.generateToken(user), user.getEmail(), user.getName(), null, user.isAdmin());
+        return newSession(user);
+    }
+
+    @Override
+    public LoginResponse updateCurrentUserGoogle(GoogleAccountRequest request, String email) {
+        User user = userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found."));
+        checkPassword(user, request.getCurrentPassword());
+        String googleId = request.getCredential() == null ? null : googleService.accountId(request.getCredential());
+        if (googleId != null && userRepository.findByGoogleId(googleId)
+                .filter(other -> !other.getId().equals(user.getId())).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esa cuenta de Google ya está conectada a otro usuario");
+        }
+        user.setGoogleId(googleId);
+        return newSession(userRepository.save(user));
+    }
+
+    @Override
+    public void disconnectGoogle(UUID publicId) {
+        User user = userRepository.findByPublicId(publicId).orElseThrow(() -> new UserNotFoundException("User not found."));
+        user.setGoogleId(null);
+        userRepository.save(user);
+    }
+
+    private void checkPassword(User user, String currentPassword) {
+        if (isBlank(currentPassword) || !passwordEncoder.matches(currentPassword, user.getPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contraseña actual es incorrecta");
+        }
+    }
+
+    private LoginResponse newSession(User user) {
+        return new LoginResponse(jwtService.generateToken(user), user.getEmail(), user.getName(), null,
+                user.getGoogleId() != null);
     }
 
     @Override

@@ -89,6 +89,19 @@ Los diseños están en `backend/src/main/resources/correos/`:
 
 Se pueden usar `{{nombre}}`, `{{email}}`, `{{enlace}}` y `{{vencimiento}}`. Los cambios se aplican al reconstruir (`docker compose up -d --build app`).
 
+## Ingresar con Google
+
+Es opcional. Cada usuario conecta su cuenta desde Ajustes y después puede entrar con Google o con su contraseña. Para activarlo hace falta un ID de cliente, que es gratis:
+
+1. Entrar a [Google Cloud Console](https://console.cloud.google.com/) y crear un proyecto.
+2. En **Google Auth Platform**, completar el nombre de la app y el email de contacto, con público **Externo**.
+3. En **Clientes**, crear uno de tipo **Aplicación web**.
+4. En **Orígenes autorizados de JavaScript**, agregar `http://localhost` y `http://localhost:3000` (el puerto de `WEB_PORT`) para probar, y `https://<dominio>` para el servidor. No hace falta ninguna URI de redireccionamiento. Google no acepta una IP ni `http://` fuera de `localhost`.
+5. Copiar el ID de cliente (termina en `.apps.googleusercontent.com`) en `GOOGLE_CLIENT_ID` del `.env` y correr `docker compose up -d --build`. El secreto de cliente no se usa.
+6. En **Público**, publicar la app. Mientras esté en modo de prueba, puede que solo entren las cuentas cargadas como usuarios de prueba.
+
+Si `GOOGLE_CLIENT_ID` está vacío, la opción no aparece.
+
 ## Perfiles
 
 | Perfil | Cómo activarlo | Notas |

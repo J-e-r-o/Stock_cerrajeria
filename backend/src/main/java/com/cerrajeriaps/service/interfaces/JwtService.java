@@ -22,8 +22,8 @@ public interface JwtService {
 
     boolean isTokenValid(String token, UserDetails userDetails);
 
-    /** False when the password changed after the token was issued. */
-    boolean matchesPassword(String token, String encodedPassword);
+    /** False when the password or the Google account changed after the token was issued. */
+    boolean matchesSession(String token, String sessionKey);
 
     /** For the links sent by mail: only lets the user choose a password, it is not a session. */
     String generatePasswordLinkToken(User user, Duration validity);

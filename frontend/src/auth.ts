@@ -1,4 +1,4 @@
-export type Session = { token: string; name: string; email: string; admin: boolean }
+export type Session = { token: string; name: string; email: string; google: boolean }
 
 const KEY = 'session'
 
@@ -30,10 +30,10 @@ export async function login(email: string, password: string): Promise<Session> {
   if (!res.ok) {
     throw new Error(res.status < 500 ? 'Email o contraseña incorrectos' : OFFLINE)
   }
-  const { token, name, admin } = await res.json().catch(() => {
+  const { token, name, google } = await res.json().catch(() => {
     throw new Error(OFFLINE)
   })
-  const session = { token, name, email, admin }
+  const session = { token, name, email, google }
   saveSession(session)
   return session
 }

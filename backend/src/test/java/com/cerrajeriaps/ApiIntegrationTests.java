@@ -5,6 +5,7 @@ import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.repository.AlmacenRepository;
 import com.cerrajeriaps.repository.ArticuloRepository;
 import com.cerrajeriaps.repository.UserRepository;
+import com.cerrajeriaps.service.interfaces.GoogleService;
 import jakarta.mail.BodyPart;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
@@ -62,6 +63,8 @@ class ApiIntegrationTests {
     private UserRepository userRepository;
     @MockitoBean
     private JavaMailSender mailSender;
+    @MockitoBean
+    private GoogleService googleService;
     private MockMvc mvc;
 
     @BeforeEach
@@ -237,39 +240,78 @@ class ApiIntegrationTests {
     }
 
     @Test
-    void onlyAdminManagesUsers() throws Exception {
-        String admin = login("api@test.local", "test-password");
-        String email = "comun-" + System.nanoTime() + "@test.local";
-        createUser(admin, """
-                {"name":"Comun","email":"%s","password":"clave"}
-                """.formatted(email), 201);
-        String token = login(email, "clave");
-        String url = userUrl(email);
+    void anyUserManagesTheOthers() throws Exception {
+        String id = String.valueOf(System.nanoTime());
+        String invited = "invitado-comun-" + id + "@test.local";
+        String other = "otro-" + id + "@test.local";
+        createUser(login("api@test.local", "test-password"), """
+                {"name":"Invitado","email":"%s","password":"clave"}
+                """.formatted(invited), 201);
+        String token = login(invited, "clave");
 
-        mvc.perform(get("/api/v1/user").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
-        createUser(token, "{\"name\":\"X\",\"email\":\"x@test.local\",\"password\":\"x\"}", 403);
-        updateUser(token, url, "{\"admin\":true}", 403);
-        deleteUser(token, url, 403);
-        updateMe(token, "{\"admin\":true}", 200);
-        assertFalse(userRepository.findByEmail(email).orElseThrow().isAdmin());
-
-        updateUser(admin, url, "{\"email\":\"api@test.local\"}", 400);
-        updateUser(admin, url, "{\"name\":\"Cambiado\",\"admin\":true}", 200);
         mvc.perform(get("/api/v1/user").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
-
-        deleteUser(admin, url, 204);
-        deleteUser(admin, url, 404);
-        updateUser(admin, url, "{\"name\":\"Nadie\"}", 404);
+        createUser(token, "{\"name\":\"Otro\",\"email\":\"%s\",\"password\":\"x\"}".formatted(other), 201);
+        String url = userUrl(other);
+        updateUser(token, url, "{\"email\":\"api@test.local\"}", 400);
+        updateUser(token, url, "{\"name\":\"Cambiado\"}", 200);
+        deleteUser(token, url, 204);
+        deleteUser(token, url, 404);
+        updateUser(token, url, "{\"name\":\"Nadie\"}", 404);
     }
 
     @Test
-    void adminCannotRemoveItself() throws Exception {
-        String admin = login("api@test.local", "test-password");
-        String url = userUrl("api@test.local");
+    void userConnectsGoogleAndEntersWithIt() throws Exception {
+        when(googleService.accountId("credencial-ana")).thenReturn("google-ana");
+        String other = login("api@test.local", "test-password");
+        String email = "google-" + System.nanoTime() + "@test.local";
+        createUser(other, """
+                {"name":"Ana","email":"%s","password":"clave"}
+                """.formatted(email), 201);
+        String before = login(email, "clave");
+        String connect = "{\"credential\":\"credencial-ana\",\"currentPassword\":\"clave\"}";
 
-        deleteUser(admin, url, 409);
-        updateUser(admin, url, "{\"admin\":false}", 409);
-        assertTrue(userRepository.findByEmail("api@test.local").orElseThrow().isAdmin());
+        loginWithGoogle(400);
+        updateGoogle(before, "{\"credential\":\"credencial-ana\"}", 400);
+        updateGoogle(before, "{\"credential\":\"credencial-ana\",\"currentPassword\":\"mala\"}", 400);
+        loginWithGoogle(400);
+        String session = tokenFrom(updateGoogle(before, connect, 200));
+        updateMe(before, "{\"name\":\"Sesion vieja\"}", 401);
+        updateMe(session, "{\"name\":\"Ana G\"}", 200);
+        String googleSession = tokenFrom(loginWithGoogle(200));
+        login(email, "clave");
+
+        // The same Google account cannot be used by two users
+        updateGoogle(other, "{\"credential\":\"credencial-ana\",\"currentPassword\":\"test-password\"}", 409);
+
+        // Another user disconnects it, which closes the sessions opened with Google
+        deleteUser(other, userUrl(email) + "/google", 204);
+        updateMe(googleSession, "{\"name\":\"Sesion vieja\"}", 401);
+        loginWithGoogle(400);
+
+        session = tokenFrom(updateGoogle(login(email, "clave"), connect, 200));
+        updateGoogle(session, "{\"currentPassword\":\"clave\"}", 200);
+        loginWithGoogle(400);
+        login(email, "clave");
+    }
+
+    private String loginWithGoogle(int expectedStatus) throws Exception {
+        return mvc.perform(post("/api/v1/auth/google").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"credential\":\"credencial-ana\"}"))
+                .andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private String updateGoogle(String token, String body, int expectedStatus) throws Exception {
+        return mvc.perform(put("/api/v1/user/me/google").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void userCannotDeleteItself() throws Exception {
+        deleteUser(login("api@test.local", "test-password"), userUrl("api@test.local"), 409);
+        assertTrue(userRepository.existsByEmail("api@test.local"));
     }
 
     @Test

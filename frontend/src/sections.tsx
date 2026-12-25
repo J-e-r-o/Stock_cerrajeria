@@ -12,6 +12,6 @@ export const sections = [
   { path: '/movimientos', label: 'Movimientos', icon: <SwapHoriz /> },
   { path: '/inventario-fisico', label: 'Inventario físico', icon: <FactCheckOutlined /> },
   { path: '/catalogos', label: 'Catálogos', icon: <SettingsOutlined /> },
-  { path: '/personal', label: 'Personal', icon: <BadgeOutlined />, admin: true },
+  { path: '/personal', label: 'Personal', icon: <BadgeOutlined /> },
   { path: '/informes', label: 'Informes', icon: <AssessmentOutlined /> },
 ]

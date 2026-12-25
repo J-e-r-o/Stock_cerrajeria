@@ -1,5 +1,6 @@
 package com.cerrajeriaps.controller;
 
+import com.cerrajeriaps.dto.request.GoogleAccountRequest;
 import com.cerrajeriaps.dto.request.UserRequest;
 import com.cerrajeriaps.dto.response.LoginResponse;
 import com.cerrajeriaps.dto.response.UserResponse;
@@ -37,10 +38,20 @@ public class UserController {
         return ResponseEntity.ok(userService.updateCurrentUser(userRequest, principal.getName()));
     }
 
+    @PutMapping("/me/google")
+    public ResponseEntity<LoginResponse> updateCurrentUserGoogle(@Valid @RequestBody GoogleAccountRequest request, Principal principal) {
+        return ResponseEntity.ok(userService.updateCurrentUserGoogle(request, principal.getName()));
+    }
+
+    @DeleteMapping("/{publicId}/google")
+    public ResponseEntity<Void> disconnectGoogle(@PathVariable UUID publicId) {
+        userService.disconnectGoogle(publicId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/{publicId}")
-    public ResponseEntity<UserResponse> updateUser(@Valid @RequestBody UserRequest userRequest, @PathVariable UUID publicId,
-                                                   Principal principal) {
-        UserResponse response = userService.updateUser(userRequest, publicId, principal.getName());
+    public ResponseEntity<UserResponse> updateUser(@Valid @RequestBody UserRequest userRequest, @PathVariable UUID publicId) {
+        UserResponse response = userService.updateUser(userRequest, publicId);
         return ResponseEntity.ok(response);
     }
 

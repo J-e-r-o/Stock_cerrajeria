@@ -66,7 +66,7 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public String generateToken(User user) {
-        return this.generateToken(Map.of(PASSWORD_CLAIM, fingerprint(user.getPassword())), user.getEmail());
+        return this.generateToken(Map.of(PASSWORD_CLAIM, fingerprint(user.sessionKey())), user.getEmail());
     }
 
     @Override
@@ -84,7 +84,7 @@ public class JwtServiceImpl implements JwtService {
         try {
             String username = this.extractUsername(token);
             return username.equals(userDetails.getUsername()) && !this.isTokenExpired(token)
-                    && this.matchesPassword(token, userDetails.getPassword());
+                    && this.matchesSession(token, userDetails.getPassword());
         } catch (JwtException e) {
             logger.warn("Token expired during validation {}", e.getMessage());
             return false;
@@ -92,8 +92,8 @@ public class JwtServiceImpl implements JwtService {
     }
 
     @Override
-    public boolean matchesPassword(String token, String encodedPassword) {
-        return this.claimMatches(token, PASSWORD_CLAIM, encodedPassword);
+    public boolean matchesSession(String token, String sessionKey) {
+        return this.claimMatches(token, PASSWORD_CLAIM, sessionKey);
     }
 
     @Override
@@ -106,15 +106,15 @@ public class JwtServiceImpl implements JwtService {
         return this.claimMatches(token, PASSWORD_LINK_CLAIM, encodedPassword);
     }
 
-    private boolean claimMatches(String token, String claim, String encodedPassword) {
-        return fingerprint(encodedPassword).equals(this.extractClaim(token, claims -> claims.get(claim, String.class)));
+    private boolean claimMatches(String token, String claim, String value) {
+        return fingerprint(value).equals(this.extractClaim(token, claims -> claims.get(claim, String.class)));
     }
 
     /** Digest of the salted hash: it changes with every password change and does not expose the hash. */
-    private static String fingerprint(String encodedPassword) {
+    private static String fingerprint(String value) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(encodedPassword.getBytes(StandardCharsets.UTF_8)));
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
