@@ -15,11 +15,15 @@ import Panel from './pages/Panel'
 import InventarioFisico from './pages/InventarioFisico'
 import Informes from './pages/Informes'
 import Ajustes from './pages/Ajustes'
+import Olvide from './pages/Olvide'
 import Personal from './pages/Personal'
+import Restablecer from './pages/Restablecer'
 import { theme } from './theme'
 
 const router = createBrowserRouter([
   { path: '/login', Component: Login },
+  { path: '/olvide', Component: Olvide },
+  { path: '/restablecer', Component: Restablecer },
   {
     Component: Layout,
     children: [

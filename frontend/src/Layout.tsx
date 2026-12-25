@@ -20,6 +20,7 @@ import logo from './assets/logo-car.png'
 import { getSession, logout } from './auth'
 import { sections } from './sections'
 import { brand } from './theme'
+import { useStockUpdates } from './useStockUpdates'
 
 const WIDTH = 260
 
@@ -27,6 +28,7 @@ export default function Layout() {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [session, setSession] = useState(getSession)
+  useStockUpdates(session?.token)
 
   if (!session) return <Navigate to="/login" replace />
 

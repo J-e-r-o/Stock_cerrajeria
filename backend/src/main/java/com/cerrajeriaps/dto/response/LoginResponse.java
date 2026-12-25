@@ -19,4 +19,6 @@ public class LoginResponse {
     private String name;
 
     private String message;
+
+    private boolean google;
 }

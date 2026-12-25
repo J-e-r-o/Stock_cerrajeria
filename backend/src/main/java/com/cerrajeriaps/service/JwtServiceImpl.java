@@ -22,6 +22,7 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
@@ -31,6 +32,8 @@ import java.util.function.Function;
 public class JwtServiceImpl implements JwtService {
     private static final Logger logger = LoggerFactory.getLogger(JwtServiceImpl.class);
     private static final String PASSWORD_CLAIM = "pwd";
+    // Different claim, so that a mailed link is not a session and a session is not a mailed link
+    private static final String PASSWORD_LINK_CLAIM = "link";
     private final PrivateKey privateKey;
     private final PublicKey publicKey;
     @Value("${security.jwt.expiration-time}")
@@ -63,7 +66,7 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public String generateToken(User user) {
-        return this.generateToken(Map.of(PASSWORD_CLAIM, fingerprint(user.getPassword())), user.getEmail());
+        return this.generateToken(Map.of(PASSWORD_CLAIM, fingerprint(user.sessionKey())), user.getEmail());
     }
 
     @Override
@@ -81,7 +84,7 @@ public class JwtServiceImpl implements JwtService {
         try {
             String username = this.extractUsername(token);
             return username.equals(userDetails.getUsername()) && !this.isTokenExpired(token)
-                    && this.matchesPassword(token, userDetails.getPassword());
+                    && this.matchesSession(token, userDetails.getPassword());
         } catch (JwtException e) {
             logger.warn("Token expired during validation {}", e.getMessage());
             return false;
@@ -89,16 +92,29 @@ public class JwtServiceImpl implements JwtService {
     }
 
     @Override
-    public boolean matchesPassword(String token, String encodedPassword) {
-        return fingerprint(encodedPassword).equals(
-                this.extractClaim(token, claims -> claims.get(PASSWORD_CLAIM, String.class)));
+    public boolean matchesSession(String token, String sessionKey) {
+        return this.claimMatches(token, PASSWORD_CLAIM, sessionKey);
+    }
+
+    @Override
+    public String generatePasswordLinkToken(User user, Duration validity) {
+        return this.buildToken(Map.of(PASSWORD_LINK_CLAIM, fingerprint(user.getPassword())), user.getEmail(), validity.toMillis());
+    }
+
+    @Override
+    public boolean matchesPasswordLink(String token, String encodedPassword) {
+        return this.claimMatches(token, PASSWORD_LINK_CLAIM, encodedPassword);
+    }
+
+    private boolean claimMatches(String token, String claim, String value) {
+        return fingerprint(value).equals(this.extractClaim(token, claims -> claims.get(claim, String.class)));
     }
 
     /** Digest of the salted hash: it changes with every password change and does not expose the hash. */
-    private static String fingerprint(String encodedPassword) {
+    private static String fingerprint(String value) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(encodedPassword.getBytes(StandardCharsets.UTF_8)));
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

@@ -15,5 +15,5 @@ public class UserResponse {
     private UUID publicId;
     private String name;
     private String email;
-    private Integer salary;
+    private boolean google;
 }

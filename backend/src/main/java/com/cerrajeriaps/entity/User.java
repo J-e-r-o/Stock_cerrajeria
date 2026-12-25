@@ -8,7 +8,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.UuidGenerator;
 
 import java.util.UUID;
@@ -35,15 +34,17 @@ public class User {
     @NotBlank(message = "Password is necessary")
     private String password;
 
-    private Integer salary;
-
-    /** Can modify and delete other users. Set at startup, never from a request. */
-    @ColumnDefault("false")
-    @Column(nullable = false)
-    private boolean admin;
-
     @NotBlank(message = "Email is necessary")
     @Email(message = "Invalid email")
     @Column(name = "email", unique = true, nullable = false)
     private String email;
+
+    /** Id of the connected Google account. Null: only enters with the password. */
+    @Column(name = "google_id", unique = true)
+    private String googleId;
+
+    /** Changes with the password and with the Google account, which closes the sessions opened before. */
+    public String sessionKey() {
+        return googleId == null ? password : password + googleId;
+    }
 }

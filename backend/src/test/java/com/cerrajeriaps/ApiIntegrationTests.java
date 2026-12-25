@@ -5,19 +5,33 @@ import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.repository.AlmacenRepository;
 import com.cerrajeriaps.repository.ArticuloRepository;
 import com.cerrajeriaps.repository.UserRepository;
+import com.cerrajeriaps.service.interfaces.GoogleService;
+import jakarta.mail.BodyPart;
+import jakarta.mail.Multipart;
+import jakarta.mail.Part;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.nio.charset.StandardCharsets;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -28,6 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.initial-user.name=Test",
         "app.initial-user.email=api@test.local",
         "app.initial-user.password=test-password",
+        "spring.mail.username=sistema@test.local",
+        "app.web-url=web.test",
         "spring.datasource.url=jdbc:postgresql://localhost:5432/stock_test",
         "spring.datasource.username=postgres",
         "spring.datasource.password=postgres",
@@ -45,10 +61,15 @@ class ApiIntegrationTests {
     private AlmacenRepository almacenRepository;
     @Autowired
     private UserRepository userRepository;
+    @MockitoBean
+    private JavaMailSender mailSender;
+    @MockitoBean
+    private GoogleService googleService;
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
+        when(mailSender.createMimeMessage()).thenAnswer(call -> new MimeMessage((Session) null));
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
@@ -106,7 +127,7 @@ class ApiIntegrationTests {
 
         createUser(token, body, 201);
         createUser(token, body, 400);
-        createUser(token, "{\"name\":\"Sin clave\",\"email\":\"otro@test.local\",\"password\":\" \"}", 400);
+        createUser(token, "{\"name\":\" \",\"email\":\"otro@test.local\"}", 400);
 
         String users = mvc.perform(get("/api/v1/user").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -142,22 +163,194 @@ class ApiIntegrationTests {
     }
 
     @Test
-    void onlyAdminModifiesOtherUsers() throws Exception {
-        String admin = login("api@test.local", "test-password");
-        String email = "comun-" + System.nanoTime() + "@test.local";
-        createUser(admin, """
-                {"name":"Comun","email":"%s","password":"clave","admin":true}
-                """.formatted(email), 201);
-        String token = login(email, "clave");
-        String url = "/api/v1/user/" + userRepository.findByEmail(email).orElseThrow().getPublicId();
+    void invitedUserChoosesPasswordAndCanRecoverIt() throws Exception {
+        String email = "invitado-" + System.nanoTime() + "@test.local";
+        createUser(login("api@test.local", "test-password"),
+                "{\"name\":\"Ana <b>\",\"email\":\"%s\"}".formatted(email), 201);
 
-        for (String[] attempt : new String[][]{{token, "403", "403"}, {admin, "200", "204"}}) {
-            mvc.perform(put(url).header("Authorization", "Bearer " + attempt[0])
-                            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Cambiado\"}"))
-                    .andExpect(status().is(Integer.parseInt(attempt[1])));
-            mvc.perform(delete(url).header("Authorization", "Bearer " + attempt[0]))
-                    .andExpect(status().is(Integer.parseInt(attempt[2])));
+        String html = lastMail(1);
+        assertTrue(html.contains("Ana &lt;b&gt;"));
+        assertTrue(html.contains("#295073"));
+        assertFalse(html.contains("{{"));
+        String invitation = linkToken(html);
+        updateMe(invitation, "{\"name\":\"No es una sesion\"}", 401);
+        postAuth("check-link", "{\"token\":\"%s\"}".formatted(invitation), 204);
+        resetPassword(invitation, "primera", 204);
+        resetPassword(invitation, "otra-vez", 400);
+        postAuth("check-link", "{\"token\":\"%s\"}".formatted(invitation), 400);
+        String session = login(email, "primera");
+        resetPassword(session, "con-sesion", 400);
+
+        postAuth("forgot-password", "{\"email\":\"nadie@test.local\"}", 204);
+        postAuth("forgot-password", "{\"email\":\"%s\"}".formatted(email), 204);
+        resetPassword(linkToken(lastMail(2)), "segunda", 204);
+        login(email, "segunda");
+        updateMe(session, "{\"name\":\"Sesion vieja\"}", 401);
+    }
+
+    @Test
+    void userIsNotCreatedWhenInvitationFails() throws Exception {
+        doThrow(new MailSendException("down")).when(mailSender).send(any(MimeMessage.class));
+        String email = "sin-correo-" + System.nanoTime() + "@test.local";
+
+        createUser(login("api@test.local", "test-password"),
+                "{\"name\":\"Ana\",\"email\":\"%s\"}".formatted(email), 502);
+
+        assertFalse(userRepository.existsByEmail(email));
+    }
+
+    /** HTML of the last mail, once the given number of mails was sent. */
+    private String lastMail(int count) throws Exception {
+        ArgumentCaptor<MimeMessage> mail = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender, timeout(5000).times(count)).send(mail.capture());
+        MimeMessage message = mail.getValue();
+        message.saveChanges();
+        return html(message);
+    }
+
+    private static String html(Part part) throws Exception {
+        if (part.isMimeType("text/html")) {
+            return (String) part.getContent();
         }
+        if (part.getContent() instanceof Multipart multipart) {
+            for (int i = 0; i < multipart.getCount(); i++) {
+                BodyPart child = multipart.getBodyPart(i);
+                String html = html(child);
+                if (html != null) {
+                    return html;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String linkToken(String html) {
+        String start = "href=\"https://web.test/restablecer#";
+        int from = html.indexOf(start) + start.length();
+        return html.substring(from, html.indexOf('"', from));
+    }
+
+    private void resetPassword(String token, String password, int expectedStatus) throws Exception {
+        postAuth("reset-password", "{\"token\":\"%s\",\"password\":\"%s\"}".formatted(token, password), expectedStatus);
+    }
+
+    private void postAuth(String path, String body, int expectedStatus) throws Exception {
+        mvc.perform(post("/api/v1/auth/" + path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus));
+    }
+
+    @Test
+    void anyUserManagesTheOthers() throws Exception {
+        String id = String.valueOf(System.nanoTime());
+        String invited = "invitado-comun-" + id + "@test.local";
+        String other = "otro-" + id + "@test.local";
+        createUser(login("api@test.local", "test-password"), """
+                {"name":"Invitado","email":"%s","password":"clave"}
+                """.formatted(invited), 201);
+        String token = login(invited, "clave");
+
+        mvc.perform(get("/api/v1/user").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+        createUser(token, "{\"name\":\"Otro\",\"email\":\"%s\",\"password\":\"x\"}".formatted(other), 201);
+        String url = userUrl(other);
+        updateUser(token, url, "{\"email\":\"api@test.local\"}", 400);
+        updateUser(token, url, "{\"name\":\"Cambiado\"}", 200);
+        deleteUser(token, url, 204);
+        deleteUser(token, url, 404);
+        updateUser(token, url, "{\"name\":\"Nadie\"}", 404);
+    }
+
+    @Test
+    void userConnectsGoogleAndEntersWithIt() throws Exception {
+        when(googleService.accountId("credencial-ana")).thenReturn("google-ana");
+        String other = login("api@test.local", "test-password");
+        String email = "google-" + System.nanoTime() + "@test.local";
+        createUser(other, """
+                {"name":"Ana","email":"%s","password":"clave"}
+                """.formatted(email), 201);
+        String before = login(email, "clave");
+        String connect = "{\"credential\":\"credencial-ana\",\"currentPassword\":\"clave\"}";
+
+        loginWithGoogle(400);
+        updateGoogle(before, "{\"credential\":\"credencial-ana\"}", 400);
+        updateGoogle(before, "{\"credential\":\"credencial-ana\",\"currentPassword\":\"mala\"}", 400);
+        loginWithGoogle(400);
+        String session = tokenFrom(updateGoogle(before, connect, 200));
+        updateMe(before, "{\"name\":\"Sesion vieja\"}", 401);
+        updateMe(session, "{\"name\":\"Ana G\"}", 200);
+        String googleSession = tokenFrom(loginWithGoogle(200));
+        login(email, "clave");
+
+        // The same Google account cannot be used by two users
+        updateGoogle(other, "{\"credential\":\"credencial-ana\",\"currentPassword\":\"test-password\"}", 409);
+
+        // Another user disconnects it, which closes the sessions opened with Google
+        deleteUser(other, userUrl(email) + "/google", 204);
+        updateMe(googleSession, "{\"name\":\"Sesion vieja\"}", 401);
+        loginWithGoogle(400);
+
+        session = tokenFrom(updateGoogle(login(email, "clave"), connect, 200));
+        updateGoogle(session, "{\"currentPassword\":\"clave\"}", 200);
+        loginWithGoogle(400);
+        login(email, "clave");
+    }
+
+    private String loginWithGoogle(int expectedStatus) throws Exception {
+        return mvc.perform(post("/api/v1/auth/google").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"credential\":\"credencial-ana\"}"))
+                .andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private String updateGoogle(String token, String body, int expectedStatus) throws Exception {
+        return mvc.perform(put("/api/v1/user/me/google").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void userCannotDeleteItself() throws Exception {
+        deleteUser(login("api@test.local", "test-password"), userUrl("api@test.local"), 409);
+        assertTrue(userRepository.existsByEmail("api@test.local"));
+    }
+
+    @Test
+    void loginDoesNotRevealAccountsAndLimitsAttempts() throws Exception {
+        String email = "intentos-" + System.nanoTime() + "@test.local";
+        createUser(login("api@test.local", "test-password"), """
+                {"name":"Intentos","email":"%s","password":"clave"}
+                """.formatted(email), 201);
+
+        for (String each : new String[]{email, "no-" + email}) {
+            for (int i = 0; i < 10; i++) {
+                assertTrue(failedLogin(each, 400).contains("Email o contraseña incorrectos"));
+            }
+            failedLogin(each, 429);
+        }
+        postAuth("login", "{\"email\":\"%s\",\"password\":\"clave\"}".formatted(email), 429);
+        login("api@test.local", "test-password");
+    }
+
+    private String failedLogin(String email, int expectedStatus) throws Exception {
+        return mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"mala\"}".formatted(email)))
+                .andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private String userUrl(String email) {
+        return "/api/v1/user/" + userRepository.findByEmail(email).orElseThrow().getPublicId();
+    }
+
+    private void updateUser(String token, String url, String body, int expectedStatus) throws Exception {
+        mvc.perform(put(url).header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus));
+    }
+
+    private void deleteUser(String token, String url, int expectedStatus) throws Exception {
+        mvc.perform(delete(url).header("Authorization", "Bearer " + token))
+                .andExpect(status().is(expectedStatus));
     }
 
     private String updateMe(String token, String body, int expectedStatus) throws Exception {

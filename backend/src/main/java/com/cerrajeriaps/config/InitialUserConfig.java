@@ -29,12 +29,6 @@ public class InitialUserConfig {
                 userService.createUser(UserRequest.builder().name(name).email(email).password(password).build());
                 logger.info("Initial user created: {}", email);
             }
-            if (!userRepository.existsByAdminTrue()) {
-                userRepository.findByEmail(email).ifPresentOrElse(user -> {
-                    user.setAdmin(true);
-                    userRepository.save(user);
-                }, () -> logger.warn("There is no admin: set ADMIN_EMAIL to the email of an existing user"));
-            }
         };
     }
 }

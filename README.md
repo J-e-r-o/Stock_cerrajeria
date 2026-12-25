@@ -57,7 +57,7 @@ No hay pipeline de CI/CD: el despliegue es correr `docker compose` en el servido
 | Ruta | Va a |
 |---|---|
 | `/api/` | backend (`127.0.0.1:8080`) |
-| `/ws` | backend, con WebSocket (STOMP) |
+| `/ws` | backend, con WebSocket (STOMP): avisa los cambios de stock |
 | todo lo demás | frontend (`127.0.0.1:3000`) |
 
 1. Copiar `nginx/cerrajeria.conf` a `/etc/nginx/conf.d/` y cambiar `server_name` por el dominio.
@@ -66,6 +66,41 @@ No hay pipeline de CI/CD: el despliegue es correr `docker compose` en el servido
 4. HTTPS: `sudo certbot --nginx -d <dominio>` agrega el certificado a este mismo archivo.
 
 Al estar en el mismo dominio, el frontend puede llamar a la API con rutas relativas (`/api/v1/...`). `WEB_URL` va con el dominio sin puerto (por ejemplo `cerrajeria.com`).
+
+## Correos
+
+El sistema manda dos correos: la invitación a un usuario nuevo (para que elija su contraseña) y la recuperación de contraseña. Se configuran en `.env`:
+
+| Variable | Valor |
+|---|---|
+| `MAIL_USERNAME` | Cuenta de Gmail que envía |
+| `MAIL_PASSWORD` | [Contraseña de aplicación](https://myaccount.google.com/apppasswords) de esa cuenta, sin espacios |
+
+Los enlaces usan `WEB_URL`: `localhost` lleva a `http://localhost:<WEB_PORT>`, un host con puerto (`192.168.0.10:3000`) va con `http://` y un dominio solo (`cerrajeria.com`) va con `https://`.
+
+Los diseños están en `backend/src/main/resources/correos/`:
+
+| Archivo | Qué es |
+|---|---|
+| `estilos.css` | Colores, letras y espacios de todos los correos |
+| `base.html` | Estructura común: encabezado con logo y pie |
+| `invitacion.html`, `recuperar.html` | Texto de cada correo; la primera línea es el asunto |
+| `logo.png` | Logo del encabezado |
+
+Se pueden usar `{{nombre}}`, `{{email}}`, `{{enlace}}` y `{{vencimiento}}`. Los cambios se aplican al reconstruir (`docker compose up -d --build app`).
+
+## Ingresar con Google
+
+Es opcional. Cada usuario conecta su cuenta desde Ajustes y después puede entrar con Google o con su contraseña. Para activarlo hace falta un ID de cliente, que es gratis:
+
+1. Entrar a [Google Cloud Console](https://console.cloud.google.com/) y crear un proyecto.
+2. En **Google Auth Platform**, completar el nombre de la app y el email de contacto, con público **Externo**.
+3. En **Clientes**, crear uno de tipo **Aplicación web**.
+4. En **Orígenes autorizados de JavaScript**, agregar `http://localhost` y `http://localhost:3000` (el puerto de `WEB_PORT`) para probar, y `https://<dominio>` para el servidor. No hace falta ninguna URI de redireccionamiento. Google no acepta una IP ni `http://` fuera de `localhost`.
+5. Copiar el ID de cliente (termina en `.apps.googleusercontent.com`) en `GOOGLE_CLIENT_ID` del `.env` y correr `docker compose up -d --build`. El secreto de cliente no se usa.
+6. En **Público**, publicar la app. Mientras esté en modo de prueba, puede que solo entren las cuentas cargadas como usuarios de prueba.
+
+Si `GOOGLE_CLIENT_ID` está vacío, la opción no aparece.
 
 ## Perfiles
 

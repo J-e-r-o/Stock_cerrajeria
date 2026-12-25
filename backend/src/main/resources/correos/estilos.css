@@ -1,0 +1,11 @@
+/* Los mismos colores que la web (frontend/src/theme.ts) */
+body { margin: 0; padding: 0; background: #F3F5F7; }
+.fondo { background: #F3F5F7; padding: 32px 16px; }
+.tarjeta { width: 100%; max-width: 520px; background: #FFFFFF; border: 1px solid #DDE3E9; }
+.encabezado { background: #295073; padding: 24px; text-align: center; border-bottom: 4px solid #E3FC02; }
+.contenido { padding: 32px; font-family: Figtree, 'Helvetica Neue', Arial, sans-serif; font-size: 16px; line-height: 1.5; color: #1F1F21; }
+.contenido h1 { margin: 0 0 16px; font-family: Oswald, 'Arial Narrow', Arial, sans-serif; font-size: 24px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
+.contenido p { margin: 0 0 16px; }
+.contenido .boton { display: inline-block; margin: 8px 0; padding: 12px 24px; background: #295073; color: #FFFFFF !important; font-family: Oswald, 'Arial Narrow', Arial, sans-serif; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; text-decoration: none; }
+.contenido .nota { margin: 16px 0 0; font-size: 14px; color: #474E56; }
+.pie { padding: 16px 32px; border-top: 1px solid #DDE3E9; font-family: Figtree, 'Helvetica Neue', Arial, sans-serif; font-size: 13px; color: #474E56; text-align: center; }
