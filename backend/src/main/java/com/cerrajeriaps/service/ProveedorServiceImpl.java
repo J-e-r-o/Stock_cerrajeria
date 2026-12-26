@@ -35,6 +35,7 @@ public class ProveedorServiceImpl implements ProveedorService {
         if (request.getNombre() != null) entity.setNombre(request.getNombre());
         if (request.getContacto() != null) entity.setContacto(request.getContacto());
         if (request.getEmail() != null) entity.setEmail(request.getEmail());
+        if (request.getPlazoEntregaDias() != null) entity.setPlazoEntregaDias(request.getPlazoEntregaDias());
         if (request.getEstado() != null) entity.setEstado(request.getEstado());
         return mapper.toResponse(repository.save(entity));
     }

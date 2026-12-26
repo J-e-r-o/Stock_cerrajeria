@@ -3,8 +3,16 @@ package com.cerrajeriaps.service;
 import com.cerrajeriaps.dto.request.ArticuloRequest;
 import com.cerrajeriaps.dto.response.ArticuloResponse;
 import com.cerrajeriaps.entity.Articulo;
+import com.cerrajeriaps.entity.ArticuloProveedor;
+import com.cerrajeriaps.entity.ArticuloProveedorId;
+import com.cerrajeriaps.entity.Stock;
+import com.cerrajeriaps.entity.StockId;
 import com.cerrajeriaps.mapper.ArticuloMapper;
+import com.cerrajeriaps.repository.AlmacenRepository;
+import com.cerrajeriaps.repository.ArticuloProveedorRepository;
 import com.cerrajeriaps.repository.ArticuloRepository;
+import com.cerrajeriaps.repository.ProveedorRepository;
+import com.cerrajeriaps.repository.StockRepository;
 import com.cerrajeriaps.service.interfaces.ArticuloService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,10 +26,22 @@ import java.util.List;
 public class ArticuloServiceImpl implements ArticuloService {
     private final ArticuloRepository repository;
     private final ArticuloMapper mapper;
+    private final AlmacenRepository almacenRepository;
+    private final ProveedorRepository proveedorRepository;
+    private final ArticuloProveedorRepository articuloProveedorRepository;
+    private final StockRepository stockRepository;
 
-    public ArticuloServiceImpl(ArticuloRepository repository, ArticuloMapper mapper) {
+    public ArticuloServiceImpl(ArticuloRepository repository, ArticuloMapper mapper,
+                               AlmacenRepository almacenRepository,
+                               ProveedorRepository proveedorRepository,
+                               ArticuloProveedorRepository articuloProveedorRepository,
+                               StockRepository stockRepository) {
         this.repository = repository;
         this.mapper = mapper;
+        this.almacenRepository = almacenRepository;
+        this.proveedorRepository = proveedorRepository;
+        this.articuloProveedorRepository = articuloProveedorRepository;
+        this.stockRepository = stockRepository;
     }
 
     @Override
@@ -29,8 +49,41 @@ public class ArticuloServiceImpl implements ArticuloService {
         if (repository.existsBySku(request.getSku())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un artículo con ese SKU");
         }
+        if (request.getAlmacenInicialId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El almacén inicial es obligatorio");
+        }
+        if (request.getProveedorIds() == null || request.getProveedorIds().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Se requiere al menos un proveedor");
+        }
+        if (request.getProveedorIds().stream().distinct().count() != request.getProveedorIds().size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Los proveedores no pueden repetirse");
+        }
+        int stockInicial = request.getStockInicial() == null ? 0 : request.getStockInicial();
+        if (stockInicial < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El stock inicial no puede ser negativo");
+        }
         Articulo entity = mapper.toEntity(request);
-        return mapper.toResponse(repository.save(entity));
+        entity = repository.save(entity);
+
+        var almacen = almacenRepository.findById(request.getAlmacenInicialId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Almacén no encontrado"));
+        Stock stock = new Stock();
+        stock.setId(new StockId(entity.getId(), almacen.getId()));
+        stock.setArticulo(entity);
+        stock.setAlmacen(almacen);
+        stock.setCantidad(stockInicial);
+        stockRepository.save(stock);
+
+        for (Long proveedorId : request.getProveedorIds()) {
+            var proveedor = proveedorRepository.findById(proveedorId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Proveedor no encontrado"));
+            ArticuloProveedor relacion = new ArticuloProveedor();
+            relacion.setId(new ArticuloProveedorId(entity.getId(), proveedor.getId()));
+            relacion.setArticulo(entity);
+            relacion.setProveedor(proveedor);
+            articuloProveedorRepository.save(relacion);
+        }
+        return mapper.toResponse(entity);
     }
 
     @Override

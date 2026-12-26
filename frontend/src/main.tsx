@@ -18,6 +18,7 @@ import Ajustes from './pages/Ajustes'
 import Olvide from './pages/Olvide'
 import Personal from './pages/Personal'
 import Restablecer from './pages/Restablecer'
+import Reposicion from './pages/Reposicion'
 import { theme } from './theme'
 
 const router = createBrowserRouter([
@@ -30,6 +31,7 @@ const router = createBrowserRouter([
       { path: '/', element: <Panel /> },
       { path: '/inventario', element: <Inventario /> },
       { path: '/movimientos', element: <Movimientos /> },
+      { path: '/reposicion', element: <Reposicion /> },
       { path: '/inventario-fisico', element: <InventarioFisico /> },
       { path: '/catalogos', element: <Catalogos /> },
       { path: '/personal', element: <Personal /> },

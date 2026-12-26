@@ -10,5 +10,6 @@ public class ProveedorResponse {
     private String nombre;
     private String contacto;
     private String email;
+    private Integer plazoEntregaDias;
     private String estado;
 }

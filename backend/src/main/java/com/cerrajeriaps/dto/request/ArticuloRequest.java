@@ -9,6 +9,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -35,4 +36,7 @@ public class ArticuloRequest {
     @NotBlank
     @Size(max = 50)
     private String estado;
+    private Long almacenInicialId;
+    private Integer stockInicial;
+    private List<Long> proveedorIds;
 }

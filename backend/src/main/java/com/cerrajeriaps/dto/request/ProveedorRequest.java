@@ -5,6 +5,8 @@ import lombok.NoArgsConstructor;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 @Data
@@ -16,6 +18,9 @@ public class ProveedorRequest {
     private String contacto;
     @Email
     private String email;
+    @NotNull
+    @Positive
+    private Integer plazoEntregaDias;
     @NotBlank
     @Size(max = 50)
     private String estado;

@@ -18,6 +18,7 @@ type Articulo = {
 type Stock = { articuloId: number; almacenId: number; cantidad: number }
 type Categoria = { id: number; codigo: string; nombre: string }
 type Proveedor = { id: number; nombre: string }
+type Almacen = { id: number; nombre: string }
 type ArticuloCategoria = { articuloId: number; categoriaId: number }
 type ArticuloProveedor = { articuloId: number; proveedorId: number; precioCompra?: number }
 
@@ -29,6 +30,9 @@ export default function Inventario() {
   const [formError, setFormError] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [categoriaId, setCategoriaId] = useState('')
+  const [almacenInicialId, setAlmacenInicialId] = useState('')
+  const [stockInicial, setStockInicial] = useState('0')
+  const [proveedorIds, setProveedorIds] = useState<number[]>([])
 
   const articulos = useQuery({
     queryKey: ['articulos', busqueda, categoriaId],
@@ -42,6 +46,7 @@ export default function Inventario() {
   })
   const stock = useQuery({ queryKey: ['stock'], queryFn: () => api<Stock[]>('/api/v1/stock') })
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api<Categoria[]>('/api/v1/categorias') })
+  const almacenes = useQuery({ queryKey: ['almacenes'], queryFn: () => api<Almacen[]>('/api/v1/almacenes') })
   const proveedores = useQuery({ queryKey: ['proveedores'], queryFn: () => api<Proveedor[]>('/api/v1/proveedores') })
   const articuloCategorias = useQuery({
     queryKey: ['articulo-categorias', relationsArticle?.id],
@@ -73,7 +78,14 @@ export default function Inventario() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['articulos'] }),
   })
 
-  function openCreate() { setEditing(null); setFormError(''); setOpen(true) }
+  function openCreate() {
+    setEditing(null)
+    setAlmacenInicialId('')
+    setStockInicial('0')
+    setProveedorIds([])
+    setFormError('')
+    setOpen(true)
+  }
   function openEdit(articulo: Articulo) { setEditing(articulo); setFormError(''); setOpen(true) }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -92,6 +104,11 @@ export default function Inventario() {
       ultimoPrecioCompra: toNumber(form.get('ultimoPrecioCompra')),
       stockMinimo: Number(form.get('stockMinimo') || 0),
       estado: String(form.get('estado')),
+      ...(!editing ? {
+        almacenInicialId: almacenInicialId ? Number(almacenInicialId) : null,
+        stockInicial: Number(stockInicial || 0),
+        proveedorIds,
+      } : {}),
     })
   }
 
@@ -180,10 +197,57 @@ export default function Inventario() {
                 <TextField name="precioVenta" label="Precio venta" type="number" slotProps={{ htmlInput: { step: '0.01' } }} defaultValue={editing?.precioVenta ?? ''} fullWidth />
                 <TextField name="ultimoPrecioCompra" label="Último precio compra" type="number" slotProps={{ htmlInput: { step: '0.01' } }} defaultValue={editing?.ultimoPrecioCompra ?? ''} fullWidth />
               </Stack>
-              <TextField name="stockMinimo" label="Stock mínimo" type="number" required defaultValue={editing?.stockMinimo ?? 0} />
+              <TextField
+                name="stockMinimo"
+                label="Stock mínimo / umbral de alerta"
+                helperText="0 también desactiva el umbral de reposición cuando hay stock."
+                type="number"
+                required
+                slotProps={{ htmlInput: { min: 0 } }}
+                defaultValue={editing?.stockMinimo ?? 0}
+              />
               <TextField name="estado" label="Estado" select required defaultValue={editing?.estado ?? 'activo'}>
                 <MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem>
               </TextField>
+              {!editing && (
+                <>
+                  <TextField
+                    label="Almacén inicial"
+                    select
+                    required
+                    value={almacenInicialId}
+                    onChange={(event) => setAlmacenInicialId(event.target.value)}
+                  >
+                    {almacenes.data?.map((almacen) => (
+                      <MenuItem key={almacen.id} value={almacen.id}>{almacen.nombre}</MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    label="Stock inicial"
+                    type="number"
+                    required
+                    value={stockInicial}
+                    onChange={(event) => setStockInicial(event.target.value)}
+                    slotProps={{ htmlInput: { min: 0 } }}
+                  />
+                  <TextField
+                    label="Proveedores"
+                    select
+                    required
+                    value={proveedorIds}
+                    onChange={(event) => setProveedorIds(
+                      typeof event.target.value === 'string'
+                        ? event.target.value.split(',').map(Number)
+                        : event.target.value as number[],
+                    )}
+                    slotProps={{ select: { multiple: true } }}
+                  >
+                    {proveedores.data?.map((proveedor) => (
+                      <MenuItem key={proveedor.id} value={proveedor.id}>{proveedor.nombre}</MenuItem>
+                    ))}
+                  </TextField>
+                </>
+              )}
             </Stack>
           </DialogContent>
           <DialogActions>

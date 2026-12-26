@@ -10,7 +10,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api'
 
 type Almacen = { id:number; codigo:string; nombre:string; descripcion?:string; estado:string }
-type Proveedor = { id:number; nombre:string; contacto?:string; email?:string; estado:string }
+type Proveedor = { id:number; nombre:string; contacto?:string; email?:string; plazoEntregaDias:number; estado:string }
 type Categoria = { id:number; codigo:string; nombre:string; categoriaPadreId?:number; descripcion?:string; color?:string }
 type Cliente = { id:number; nombre:string; email?:string; estado:string }
 
@@ -88,16 +88,17 @@ function ProveedoresCrud() {
   })
   const remove=useMutation({mutationFn:(id:number)=>api<void>(`/api/v1/proveedores/${id}`,{method:'DELETE'}),onSuccess:()=>queryClient.invalidateQueries({queryKey:['proveedores']})})
   function submit(event:FormEvent<HTMLFormElement>) {event.preventDefault();const form=new FormData(event.currentTarget);save.mutate({
-    ...(editing?{id:editing.id}:{}),nombre:String(form.get('nombre')),contacto:String(form.get('contacto')||''),email:String(form.get('email')||''),estado:String(form.get('estado'))
+    ...(editing?{id:editing.id}:{}),nombre:String(form.get('nombre')),contacto:String(form.get('contacto')||''),email:String(form.get('email')||''),plazoEntregaDias:Number(form.get('plazoEntregaDias')),estado:String(form.get('estado'))
   })}
   return <CrudShell title="Proveedores" onCreate={()=>{setEditing(null);setOpen(true)}}>
-    <TableRows query={query} rows={query.data??[]} columns={[['Nombre',(r:Proveedor)=>r.nombre],['Email',(r:Proveedor)=>r.email??'-'],['Estado',(r:Proveedor)=>r.estado]]} onEdit={(r)=>{setEditing(r);setOpen(true)}} onDelete={(r)=>remove.mutate(r.id)}/>
+    <TableRows query={query} rows={query.data??[]} columns={[['Nombre',(r:Proveedor)=>r.nombre],['Email',(r:Proveedor)=>r.email??'-'],['Plazo (días)',(r:Proveedor)=>String(r.plazoEntregaDias)],['Estado',(r:Proveedor)=>r.estado]]} onEdit={(r)=>{setEditing(r);setOpen(true)}} onDelete={(r)=>remove.mutate(r.id)}/>
     <Dialog open={open} onClose={()=>setOpen(false)} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nuevo'} proveedor</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
         {save.isError&&<Alert severity="error">{save.error.message}</Alert>}
         <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??''}/>
         <TextField name="contacto" label="Contacto" defaultValue={editing?.contacto??''}/>
         <TextField name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
+        <TextField name="plazoEntregaDias" label="Plazo de entrega (días)" type="number" required slotProps={{htmlInput:{min:1,step:1}}} defaultValue={editing?.plazoEntregaDias??1}/>
         <TextField name="estado" label="Estado" select required defaultValue={editing?.estado??'activo'}><MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem></TextField>
       </Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancelar</Button><Button type="submit" variant="contained">Guardar</Button></DialogActions>
     </Box></Dialog>
