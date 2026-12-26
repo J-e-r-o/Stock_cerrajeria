@@ -69,6 +69,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/reset-password",
                                 "/api/v1/auth/confirm-email",
                                 "/api/v1/auth/cancel-email",
+                                "/api/v1/auth/setup",
+                                "/api/v1/auth/confirm-setup",
 
                                 // JwtChannelInterceptor checks the token: browsers cannot send it in the handshake
                                 "/ws",

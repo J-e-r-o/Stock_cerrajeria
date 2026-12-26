@@ -28,14 +28,14 @@ Stack: React Router, Material UI y TanStack Query. El diseño sigue a [cerrajeri
 Con Docker se levanta todo junto (base de datos, backend y frontend):
 
 ```sh
-cp .env.example .env   # obligatorio: completar ADMIN_EMAIL y ADMIN_PASSWORD
+cp .env.example .env   # obligatorio: completar ADMIN_EMAIL y ADMIN_PASSWORD (en prod: MAIL_USERNAME y MAIL_PASSWORD)
 docker compose up -d --build
 ```
 
 Solo el backend (con su base de datos, sin el frontend):
 
 ```sh
-docker compose up -d --build app
+docker compose up -d --build app        # en prod: app-prod
 ```
 
 | Servicio | URL | Qué hace |
@@ -43,6 +43,8 @@ docker compose up -d --build app
 | `web` | http://localhost:3000 (`WEB_PORT`) | Frontend: `frontend/dist/` servido con [`serve`](https://github.com/vercel/serve) |
 | `app` | http://localhost:8080 (`SERVER_PORT`) | API Spring Boot |
 | `db` | `localhost:5432` | PostgreSQL 19 |
+
+Con el perfil `prod`, `ADMIN_*` no se usa: mientras no haya usuarios, el primero se crea desde un enlace que imprime el backend al arrancar. Ahí se cargan nombre, email y contraseña, y el usuario se crea recién al confirmar desde el enlace que llega a ese email. El enlace usa `WEB_URL` y cambia en cada arranque: `docker compose --profile prod logs app-prod | grep Enlace`.
 
 Los puertos se cambian en `.env` (`WEB_PORT` y `SERVER_PORT`).
 
@@ -69,7 +71,7 @@ Al estar en el mismo dominio, el frontend puede llamar a la API con rutas relati
 
 ## Correos
 
-El sistema manda la invitación a un usuario nuevo (para que elija su contraseña), la recuperación de contraseña y, al cambiar el email en Ajustes, uno a la dirección nueva para confirmarlo y otro a la anterior para poder cancelarlo. Se configuran en `.env`:
+El sistema manda la confirmación del primer usuario (perfil `prod`), la invitación a un usuario nuevo (para que elija su contraseña), la recuperación de contraseña y, al cambiar el email en Ajustes, uno a la dirección nueva para confirmarlo y otro a la anterior para poder cancelarlo. Se configuran en `.env`:
 
 | Variable | Valor |
 |---|---|
@@ -84,10 +86,10 @@ Los diseños están en `backend/src/main/resources/correos/`:
 |---|---|
 | `estilos.css` | Colores, letras y espacios de todos los correos |
 | `base.html` | Estructura común: encabezado con logo y pie |
-| `invitacion.html`, `recuperar.html`, `confirmar-email.html`, `cancelar-email.html` | Texto de cada correo; la primera línea es el asunto |
+| `confirmar-cuenta.html`, `invitacion.html`, `recuperar.html`, `confirmar-email.html`, `cancelar-email.html` | Texto de cada correo; la primera línea es el asunto |
 | `logo.png` | Logo del encabezado |
 
-Se pueden usar `{{nombre}}`, `{{email}}`, `{{emailNuevo}}` (solo en los de cambio de email), `{{enlace}}` y `{{vencimiento}}`. Los cambios se aplican al reconstruir (`docker compose up -d --build app`).
+Se pueden usar `{{nombre}}`, `{{email}}`, `{{emailNuevo}}` (solo en los de cambio de email), `{{enlace}}` y `{{vencimiento}}`. Los cambios se aplican al reconstruir (`docker compose up -d --build`, con `--profile prod` si corresponde).
 
 ## Ingresar con Google
 
@@ -106,8 +108,8 @@ Si `GOOGLE_CLIENT_ID` está vacío, la opción no aparece.
 
 | Perfil | Cómo activarlo | Notas |
 |---|---|---|
-| `dev` | por defecto | `ddl-auto=update`, SQL en consola, Swagger activo |
-| `prod` | `SPRING_PROFILES_ACTIVE=prod` | `ddl-auto=validate`, sin Swagger, credenciales de BD obligatorias |
+| `dev` | por defecto (`COMPOSE_PROFILES=dev` en `.env`) | `ddl-auto=update`, SQL en consola, Swagger activo |
+| `prod` | `docker compose --profile prod up --build`, o `COMPOSE_PROFILES=prod` en `.env`; sin Docker, `SPRING_PROFILES_ACTIVE=prod` | `ddl-auto=validate`, sin Swagger, credenciales de BD obligatorias, el primer usuario se crea desde el frontend |
 
 ## Documentación de la API (Swagger)
 

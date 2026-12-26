@@ -85,6 +85,10 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserResponse updateUser(UserRequest userRequest, UUID publicId){
+        // Otherwise any user could enter with the account of another, or skip the current password in their own
+        if (userRequest.getPassword() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contraseña solo la puede cambiar su dueño, desde Ajustes");
+        }
         User user = userRepository.findByPublicId(publicId).orElseThrow(()-> new UserNotFoundException("User not found."));
         return userMapper.toResponse(update(user, userRequest));
     }

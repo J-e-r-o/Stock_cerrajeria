@@ -333,6 +333,11 @@ class ApiIntegrationTests {
         String url = userUrl(other);
         updateUser(token, url, "{\"email\":\"api@test.local\"}", 400);
         updateUser(token, url, "{\"name\":\"Cambiado\"}", 200);
+        // Neither the password of another user nor the own one without the current password
+        updateUser(token, url, "{\"password\":\"robada\"}", 400);
+        updateUser(token, userUrl(invited), "{\"password\":\"robada\"}", 400);
+        login(other, "x");
+        login(invited, "clave");
         deleteUser(token, url, 204);
         deleteUser(token, url, 404);
         updateUser(token, url, "{\"name\":\"Nadie\"}", 404);

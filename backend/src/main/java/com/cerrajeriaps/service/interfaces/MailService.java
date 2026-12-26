@@ -6,6 +6,9 @@ public interface MailService {
     /** Fails when the mail cannot be sent. */
     void sendInvitation(User user);
 
+    /** To the email of the first user, with the link that creates it. Fails when the mail cannot be sent. */
+    void sendSetupConfirmation(User user, String token);
+
     /** To the new address, with the link that applies the change. Fails when the mail cannot be sent. */
     void sendEmailConfirmation(User user);
 

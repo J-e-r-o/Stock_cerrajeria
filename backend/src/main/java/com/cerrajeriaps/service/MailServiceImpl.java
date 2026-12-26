@@ -59,6 +59,11 @@ public class MailServiceImpl implements MailService {
     }
 
     @Override
+    public void sendSetupConfirmation(User user, String token) {
+        send("confirmar-cuenta.html", user, user.getEmail(), "/configurar#" + token, "24 horas");
+    }
+
+    @Override
     public void sendEmailConfirmation(User user) {
         send("confirmar-email.html", user, user.getPendingEmail(),
                 "/confirmar-email#" + jwtService.generateEmailChangeToken(user, false, Duration.ofHours(24)), "24 horas");

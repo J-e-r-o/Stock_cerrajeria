@@ -5,6 +5,7 @@ import com.cerrajeriaps.dto.request.GoogleLoginRequest;
 import com.cerrajeriaps.dto.request.LoginRequest;
 import com.cerrajeriaps.dto.request.MailLinkRequest;
 import com.cerrajeriaps.dto.request.ResetPasswordRequest;
+import com.cerrajeriaps.dto.request.SetupRequest;
 import com.cerrajeriaps.dto.response.LoginResponse;
 import com.cerrajeriaps.dto.response.TokenResponse;
 import com.cerrajeriaps.service.interfaces.AuthService;
@@ -75,6 +76,23 @@ public class AuthController {
     @PostMapping("/cancel-email")
     public ResponseEntity<Void> cancelEmail(@Valid @RequestBody MailLinkRequest dto){
         userService.cancelEmail(dto.getToken());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/setup")
+    public ResponseEntity<Map<String, Boolean>> needsSetup(){
+        return ResponseEntity.ok(Map.of("required", authService.needsSetup()));
+    }
+
+    @PostMapping("/setup")
+    public ResponseEntity<Void> requestSetup(@Valid @RequestBody SetupRequest dto){
+        authService.requestSetup(dto);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/confirm-setup")
+    public ResponseEntity<Void> confirmSetup(@Valid @RequestBody MailLinkRequest dto){
+        authService.confirmSetup(dto.getToken());
         return ResponseEntity.noContent().build();
     }
 

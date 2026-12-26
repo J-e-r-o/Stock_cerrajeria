@@ -53,8 +53,8 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 1.4 Usuarios y seguridad
 
-- Todo pide sesión, menos ingresar, verificar el token y recuperar la contraseña.
-- El primer usuario se crea al arrancar con `ADMIN_EMAIL`/`ADMIN_PASSWORD` si no hay ninguno.
+- Todo pide sesión, menos ingresar, verificar el token, recuperar la contraseña y crear el primer usuario.
+- El primer usuario, si no hay ninguno: en `dev` se crea al arrancar con `ADMIN_EMAIL`/`ADMIN_PASSWORD`; en `prod` se carga desde el frontend y se crea al confirmar el email. Hace falta abrir un enlace con un código que el backend imprime en sus logs al arrancar, así que solo lo puede hacer quien tiene acceso al servidor.
 - Por ahora no hay roles: todos los usuarios ven Personal y pueden invitar, editar y borrar a los demás. Nadie se puede borrar a sí mismo.
 - El login responde lo mismo si el email no existe o si la contraseña está mal. Después de 10 intentos con un email, lo bloquea 15 minutos.
 - Al cambiar la contraseña o el email se cierran las demás sesiones de ese usuario. En Ajustes, los dos cambios piden la contraseña actual.
@@ -64,6 +64,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 1.5 Correos
 
+- **Primer usuario (`prod`):** el enlace vence a las 24 horas y se puede pedir uno por minuto; solo sirve el último. Los datos esperan en memoria: si el backend se reinicia antes de confirmar, hay que cargarlos de nuevo. Sin el envío de correos configurado no se puede crear.
 - **Invitación:** el usuario nuevo elige su contraseña desde un enlace que vence a las 72 horas. Si el correo no sale, el usuario no se crea.
 - **Recuperar contraseña:** el enlace vence a los 30 minutos y se puede pedir uno por minuto.
 - **Cambio de email (Ajustes):** no se aplica hasta confirmarlo desde el enlace enviado a la dirección nueva, que vence a las 24 horas. A la anterior llega otro enlace que cancela el cambio durante 7 días, aunque ya esté confirmado. Desde Ajustes también se cancela mientras está pendiente. Sin el envío de correos configurado, el email solo se cambia desde Personal, donde se aplica en el momento y sin avisos.
@@ -74,11 +75,11 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ## 2. Urgente, antes de subirlo al servidor
 
-1. **Activar el perfil `prod`.** Si no se define `SPRING_PROFILES_ACTIVE=prod` en `.env`, arranca en `dev`, que deja abiertos Swagger y la consola de la base (`/h2-console`). Hoy no está ni en `.env.example` ni en `docker-compose.yml`.
+1. **Activar el perfil `prod`.** Poner `COMPOSE_PROFILES=prod` en el `.env` del servidor, o usar siempre `docker compose --profile prod`. Si no, arranca en `dev`, que deja abiertos Swagger y la consola de la base (`/h2-console`). `.env.example` trae `dev`: hay que cambiarlo en el servidor.
 2. **No publicar el backend ni el frontend.** `docker-compose.yml` abre los puertos 8080 y 3000 a toda la red. Tienen que quedar en `127.0.0.1`, como ya está PostgreSQL, para que solo los alcance nginx.
 3. **Contraseña de la base.** `DB_PASSWORD` por defecto es `postgres`.
-4. **`JPA_DDL_AUTO`.** `.env.example` trae `update`, que también pisa el `validate` del perfil `prod`: Hibernate cambiaría las tablas de producción solo. Con `validate`, en cambio, el esquema se tiene que crear antes. Se resuelve con Flyway (ver 4).
-5. **Claves JWT.** Si `keys/` no tiene las claves, se generan unas temporales: en cada reinicio se cierran todas las sesiones y dejan de servir los enlaces de los correos.
+4. **`JPA_DDL_AUTO`.** Nunca `create` en el servidor: borra todas las tablas cada vez que arranca el backend. `.env.example` trae `update`, que también pisa el `validate` del perfil `prod`: Hibernate cambiaría las tablas de producción solo. Con `validate`, en cambio, el esquema se tiene que crear antes. Se resuelve con Flyway (ver 4).
+5. **Claves JWT.** Si `keys/` no tiene las claves, se generan unas temporales: en cada reinicio se cierran todas las sesiones y dejan de servir los enlaces de los correos. Hoy `keys/` está vacía.
 6. **HTTPS antes de invitar gente.** Con un dominio en `WEB_URL`, los enlaces de los correos salen con `https://`.
 
 ---
@@ -98,11 +99,15 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 3.2 Usuarios y seguridad
 
+- **Falta seguridad en las contraseñas.** Solo se controla que no estén vacías: se acepta una de un solo carácter o una muy común, como `1234`. Falta exigir un largo mínimo y rechazar las más usadas, en el backend y en los formularios (primer usuario, invitación, recuperar y Ajustes).
 - El límite de intentos de ingreso es por email: alguien que conozca el email de otro puede bloquearle el ingreso 15 minutos. Las sesiones abiertas siguen andando, y recuperar la contraseña lo desbloquea.
 - El conteo de intentos está en memoria: se reinicia con el backend y no se comparte entre varias instancias.
-- Al no haber roles, cualquier usuario puede borrar a otro o cambiarle el email, y con eso pedir una contraseña nueva y entrar con esa cuenta.
+- **Falta agregar roles.** Cualquier usuario puede borrar a otro o cambiarle el email desde Personal, y con eso pedir una contraseña nueva y entrar con esa cuenta. También puede cambiar ahí su propio email sin la contraseña actual, que es lo que haría alguien con una sesión robada. La contraseña de otro ya no se puede cambiar directamente.
+- **Falta un límite de pedidos por IP.** El de ingreso es por email, y cada intento usa unos 64 MB de memoria (Argon2): muchos intentos juntos con emails distintos podrían tirar el servidor. Se resuelve con `limit_req` en nginx.
+- **Faltan cabeceras de seguridad en nginx**, como CSP. La sesión se guarda en `localStorage`, así que un script malicioso en la página podría leerla; CSP reduce ese riesgo.
+- **Falta revisar las vulnerabilidades de las dependencias del backend.** En el frontend, `npm audit` dio 0 el 2026-12-26.
 - Si le roban a alguien su cuenta de Google y su email del sistema es ese mismo Gmail, desconectar Google no alcanza: podrían pedir una contraseña nueva por correo. Hay que cambiar también el email, desde Ajustes o desde Personal.
-- Los movimientos no guardan quién los hizo.
+- **Los movimientos no guardan quién los hizo**, así que no se puede saber quién registró una salida si falta stock.
 
 ### 3.3 Correos
 
@@ -112,7 +117,8 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 3.4 Repo y tests
 
-- Hay 54 tests del backend: movimientos, concurrencia de stock, tiempo real, seguridad, usuarios y correos. **Panel y el cierre mensual no tienen tests**, Informes solo prueba el corte de los días, y el frontend tampoco.
+- **Falta ponerle versión al programa.** El backend dice `0.0.1-SNAPSHOT` (`pom.xml`), el frontend `0.0.0` (`package.json`) y no hay tags en git. Falta usar un mismo número en los dos, marcar cada entrega con un tag (por ejemplo `v1.0.0`) y mostrarlo en la pantalla, para saber qué versión está instalada en el servidor.
+- Hay 55 tests del backend: movimientos, concurrencia de stock, tiempo real, seguridad, usuarios y correos. **Panel y el cierre mensual no tienen tests**, Informes solo prueba el corte de los días, y el frontend tampoco.
 - Los tests necesitan PostgreSQL en `localhost:5432` con una base `stock_test`, y algunos usan la base del `.env`. Testcontainers está en el `pom.xml` pero no se usa; serviría para que corran solos, también en CI.
 - `backend/mvnw.cmd` está en el repo pero faltan `mvnw` y `.mvn/wrapper/`: el wrapper de Maven no funciona.
 - Panel, Informes y el cierre mensual tienen la lógica en el controlador; el resto del backend usa servicios.

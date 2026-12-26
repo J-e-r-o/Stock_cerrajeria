@@ -2,6 +2,7 @@ package com.cerrajeriaps.service;
 
 import com.cerrajeriaps.dto.request.LoginRequest;
 import com.cerrajeriaps.dto.request.ResetPasswordRequest;
+import com.cerrajeriaps.dto.request.SetupRequest;
 import com.cerrajeriaps.dto.response.LoginResponse;
 import com.cerrajeriaps.dto.response.TokenResponse;
 import com.cerrajeriaps.entity.User;
@@ -14,6 +15,9 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -23,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 
@@ -42,6 +47,8 @@ public class AuthServiceImpl implements AuthService {
 
     private static final Duration RESET_COOLDOWN = Duration.ofMinutes(1);
 
+    private static final Duration SETUP_VALIDITY = Duration.ofHours(24);
+
     private static final int MAX_LOGIN_ATTEMPTS = 10;
 
     private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
@@ -53,6 +60,20 @@ public class AuthServiceImpl implements AuthService {
 
     // shortcut: both maps are kept in memory, move to the database if the backend ever runs in more than one instance
     private final Map<String, Instant> lastResetMail = new HashMap<>();
+
+    // 48 random bits: too many to guess, so attempts are not limited. A new one in every start
+    private final String setupCode = UUID.randomUUID().toString().substring(0, 13);
+
+    @Value("${app.web-url}")
+    private String webUrl;
+
+    @Value("${app.web-port}")
+    private int webPort;
+
+    private record PendingSetup(User user, String token, Instant sentAt) { }
+
+    // shortcut: only the last request, in memory. After a restart it has to be asked for again
+    private PendingSetup pendingSetup;
 
     public AuthServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
                            MailService mailService, GoogleService googleService) {
@@ -170,6 +191,57 @@ public class AuthServiceImpl implements AuthService {
             throw invalidLink("El plazo de este enlace ya venció. Pedí uno nuevo.");
         } catch (JwtException | IllegalArgumentException e) {
             throw invalidLink("El enlace no es válido. Pedí uno nuevo.");
+        }
+    }
+
+    // Once ready: in dev the initial user already exists by then
+    @EventListener(ApplicationReadyEvent.class)
+    void printSetupLink() {
+        if (needsSetup()) {
+            // After the #, so the code never reaches the logs of nginx
+            log.warn("No hay usuarios! Enlace para crear el primero: {}/configurar#codigo={}",
+                    MailServiceImpl.publicUrl(webUrl, webPort), setupCode);
+        }
+    }
+
+    @Override
+    public boolean needsSetup() {
+        return userRepository.count() == 0;
+    }
+
+    @Override
+    public synchronized void requestSetup(SetupRequest request) {
+        checkNeedsSetup();
+        if (!setupCode.equals(request.getCode().strip())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Este enlace ya no sirve. Abrí el último que aparece en los logs del backend.");
+        }
+        Instant now = Instant.now();
+        if (pendingSetup != null && pendingSetup.sentAt().plus(RESET_COOLDOWN).isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Ya se envió un correo. Esperá un minuto para pedir otro.");
+        }
+        User user = User.builder().name(request.getName()).email(request.getEmail())
+                .password(passwordEncoder.encode(request.getPassword())).build();
+        String token = UUID.randomUUID().toString();
+        mailService.sendSetupConfirmation(user, token);
+        pendingSetup = new PendingSetup(user, token, now);
+    }
+
+    // Synchronized: two links opened at once cannot create two first users
+    @Override
+    public synchronized void confirmSetup(String token) {
+        checkNeedsSetup();
+        if (pendingSetup == null || !pendingSetup.token().equals(token)
+                || pendingSetup.sentAt().plus(SETUP_VALIDITY).isBefore(Instant.now())) {
+            throw invalidLink("Este enlace ya no sirve. Completá los datos de nuevo.");
+        }
+        userRepository.save(pendingSetup.user());
+        pendingSetup = null;
+    }
+
+    private void checkNeedsSetup() {
+        if (!needsSetup()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El sistema ya tiene usuarios. Ingresá con el tuyo.");
         }
     }
 

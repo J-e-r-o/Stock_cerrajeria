@@ -15,10 +15,13 @@ services:
       timeout: 5s
       retries: 10
 
-  app:
+  # Default (COMPOSE_PROFILES=dev in .env)
+  app: &app
+    profiles: [dev]
     build: ./backend
     env_file: .env
-    environment:
+    environment: &app-environment
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       DB_HOST: db:5432
       SERVER_PORT: ${SERVER_PORT:-8080}
       JWT_PRIVATE_KEY_PATH: /app/keys/private_jwt.pem
@@ -31,6 +34,14 @@ services:
       db:
         condition: service_healthy
 
+  # The same backend with the prod profile of Spring: docker compose --profile prod up
+  app-prod:
+    <<: *app
+    profiles: [prod]
+    environment:
+      <<: *app-environment
+      SPRING_PROFILES_ACTIVE: prod
+
   web:
     build:
       context: ./frontend
@@ -40,8 +51,14 @@ services:
       WEB_PORT: ${WEB_PORT:-3000}
     ports:
       - "${WEB_PORT:-3000}:${WEB_PORT:-3000}"
+    # Only the one of the active profile exists
     depends_on:
-      - app
+      app:
+        condition: service_started
+        required: false
+      app-prod:
+        condition: service_started
+        required: false
 
 volumes:
   pgdata:

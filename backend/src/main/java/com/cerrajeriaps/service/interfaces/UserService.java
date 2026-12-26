@@ -11,6 +11,7 @@ import java.util.UUID;
 public interface UserService {
     List<UserResponse> findAll();
     UserResponse createUser(UserRequest userRequest);
+    /** From Personal: name and email. Fails with a password, which only its owner can change. */
     UserResponse updateUser(UserRequest userRequest, UUID publicId);
     /**
      * Returns a new token: changing the password invalidates the previous ones.

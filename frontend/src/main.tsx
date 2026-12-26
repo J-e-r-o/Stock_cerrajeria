@@ -15,6 +15,7 @@ import Inventario from './pages/Inventario'
 import Movimientos from './pages/Movimientos'
 import CambioEmail from './pages/CambioEmail'
 import Catalogos from './pages/Catalogos'
+import Configurar from './pages/Configurar'
 import Panel from './pages/Panel'
 import InventarioFisico from './pages/InventarioFisico'
 import Informes from './pages/Informes'
@@ -31,6 +32,7 @@ const router = createBrowserRouter([
     Component: AuthLayout,
     children: [
       { path: '/login', Component: Login },
+      { path: '/configurar', Component: Configurar },
       { path: '/olvide', Component: Olvide },
       { path: '/restablecer', Component: Restablecer },
       { path: '/confirmar-email', element: <CambioEmail /> },

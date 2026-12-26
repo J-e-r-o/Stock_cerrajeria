@@ -1,6 +1,4 @@
-import Visibility from '@mui/icons-material/Visibility'
-import VisibilityOff from '@mui/icons-material/VisibilityOff'
-import { Alert, Box, Button, Collapse, Divider, IconButton, InputAdornment, Link, Stack, TextField } from '@mui/material'
+import { Alert, Box, Button, Collapse, Divider, Link, Stack, TextField } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link as RouterLink, Navigate, useLocation, useNavigate } from 'react-router'
@@ -8,14 +6,17 @@ import { api } from '../api'
 import AuthCard from '../AuthCard'
 import { getSession, login, saveSession, type Session } from '../auth'
 import GoogleButton from '../GoogleButton'
+import PasswordToggle from '../PasswordToggle'
 import { useGoogle } from '../useGoogle'
+import { useSetup } from '../useSetup'
 
 // The dashboard shows the full screen logo while it loads
 const ENTERING = { entering: true }
 
 export default function Login() {
   const navigate = useNavigate()
-  const passwordChanged = useLocation().state?.passwordChanged
+  const { passwordChanged, accountCreated } = useLocation().state ?? {}
+  const needsSetup = useSetup()
   const [showPassword, setShowPassword] = useState(false)
   const mutation = useMutation({
     mutationFn: ({ email, password }: { email: string; password: string }) => login(email, password),
@@ -37,6 +38,8 @@ export default function Login() {
 
   if (getSession()) return <Navigate to="/" replace state={ENTERING} />
 
+  if (needsSetup) return <Navigate to="/configurar" replace />
+
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
@@ -46,6 +49,7 @@ export default function Login() {
   return (
     <AuthCard title="Ingresar" onSubmit={handleSubmit}>
       {passwordChanged && !error && <Alert severity="success">Contraseña guardada. Ya podés ingresar.</Alert>}
+      {accountCreated && !error && <Alert severity="success">Email confirmado. Ya podés ingresar.</Alert>}
       {error && <Alert severity="error">{error.message}</Alert>}
 
       <TextField
@@ -68,18 +72,7 @@ export default function Login() {
         fullWidth
         slotProps={{
           input: {
-            endAdornment: (
-              <InputAdornment position="end">
-                <IconButton
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                  edge="end"
-                  sx={{ opacity: 0.7, '&:hover, &:focus-visible': { opacity: 1 } }}
-                >
-                  {showPassword ? <VisibilityOff /> : <Visibility />}
-                </IconButton>
-              </InputAdornment>
-            ),
+            endAdornment: <PasswordToggle show={showPassword} onToggle={() => setShowPassword((v) => !v)} />,
           },
         }}
       />
