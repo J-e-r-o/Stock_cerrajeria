@@ -10,6 +10,6 @@ public interface ArticuloService {
     ArticuloResponse update(Long id, ArticuloRequest request);
     ArticuloResponse findById(Long id);
     List<ArticuloResponse> findAll();
-    List<ArticuloResponse> search(String q, Long categoriaId);
+    List<ArticuloResponse> search(String q, Long categoriaId, String marca, Long almacenId);
     void delete(Long id);
 }

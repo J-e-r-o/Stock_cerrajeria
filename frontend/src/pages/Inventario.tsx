@@ -11,7 +11,7 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 
 type Articulo = {
-  id: number; sku: string; nombre: string; marca?: string; color?: string;
+  id: number; sku: string; nombre: string; marca?: string;
   descripcion?: string; imagenUrl?: string; precioVenta?: number;
   ultimoPrecioCompra?: number; stockMinimo: number; estado: string;
 }
@@ -30,19 +30,27 @@ export default function Inventario() {
   const [formError, setFormError] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [categoriaId, setCategoriaId] = useState('')
+  const [marca, setMarca] = useState('')
+  const [almacenId, setAlmacenId] = useState('')
   const [almacenInicialId, setAlmacenInicialId] = useState('')
   const [stockInicial, setStockInicial] = useState('0')
   const [proveedorIds, setProveedorIds] = useState<number[]>([])
 
   const articulos = useQuery({
-    queryKey: ['articulos', busqueda, categoriaId],
+    queryKey: ['articulos', busqueda, categoriaId, marca, almacenId],
     queryFn: () => {
       const params = new URLSearchParams()
       if (busqueda.trim()) params.set('q', busqueda.trim())
       if (categoriaId) params.set('categoriaId', categoriaId)
+      if (marca) params.set('marca', marca)
+      if (almacenId) params.set('almacenId', almacenId)
       const query = params.toString()
       return api<Articulo[]>(`/api/v1/articulos${query ? `?${query}` : ''}`)
     },
+  })
+  const todosLosArticulos = useQuery({
+    queryKey: ['articulos-todos-marcas'],
+    queryFn: () => api<Articulo[]>('/api/v1/articulos'),
   })
   const stock = useQuery({ queryKey: ['stock'], queryFn: () => api<Stock[]>('/api/v1/stock') })
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api<Categoria[]>('/api/v1/categorias') })
@@ -97,7 +105,6 @@ export default function Inventario() {
       sku: String(form.get('sku')),
       nombre: String(form.get('nombre')),
       marca: String(form.get('marca') || '') || null,
-      color: String(form.get('color') || '') || null,
       descripcion: String(form.get('descripcion') || '') || null,
       imagenUrl: String(form.get('imagenUrl') || '') || null,
       precioVenta: toNumber(form.get('precioVenta')),
@@ -114,6 +121,8 @@ export default function Inventario() {
 
   const stockByArticle = new Map<number, number>()
   stock.data?.forEach((item) => stockByArticle.set(item.articuloId, (stockByArticle.get(item.articuloId) ?? 0) + item.cantidad))
+  const marcas = [...new Set(todosLosArticulos.data?.map((item) => item.marca).filter((value): value is string => !!value))]
+    .sort((a, b) => a.localeCompare(b))
 
   return (
     <>
@@ -126,7 +135,7 @@ export default function Inventario() {
       <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
           <TextField
-            label="Buscar por SKU, nombre, marca o color"
+            label="Buscar por SKU, nombre o marca"
             value={busqueda}
             onChange={(event) => setBusqueda(event.target.value)}
             sx={{ flex: 1 }}
@@ -143,12 +152,35 @@ export default function Inventario() {
               <MenuItem key={categoria.id} value={categoria.id}>{categoria.nombre}</MenuItem>
             ))}
           </TextField>
-          {(busqueda || categoriaId) && (
-            <Button variant="outlined" onClick={() => { setBusqueda(''); setCategoriaId('') }}>
+          <TextField
+            label="Marca"
+            select
+            value={marca}
+            onChange={(event) => setMarca(event.target.value)}
+            sx={{ minWidth: 180 }}
+          >
+            <MenuItem value="">Todas</MenuItem>
+            {marcas.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
+          </TextField>
+          <TextField
+            label="Almacén"
+            select
+            value={almacenId}
+            onChange={(event) => setAlmacenId(event.target.value)}
+            sx={{ minWidth: 180 }}
+          >
+            <MenuItem value="">Todos</MenuItem>
+            {almacenes.data?.map((item) => <MenuItem key={item.id} value={item.id}>{item.nombre}</MenuItem>)}
+          </TextField>
+          {(busqueda || categoriaId || marca || almacenId) && (
+            <Button variant="outlined" onClick={() => { setBusqueda(''); setCategoriaId(''); setMarca(''); setAlmacenId('') }}>
               Limpiar
             </Button>
           )}
         </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          {articulos.data?.length ?? 0} resultado(s)
+        </Typography>
       </Paper>
 
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
@@ -156,13 +188,13 @@ export default function Inventario() {
           <Table>
             <TableHead><TableRow>
               <TableCell>SKU</TableCell><TableCell>Nombre</TableCell><TableCell>Marca</TableCell>
-              <TableCell>Color</TableCell><TableCell align="right">Stock</TableCell><TableCell align="right">Acciones</TableCell>
+              <TableCell align="right">Stock</TableCell><TableCell align="right">Acciones</TableCell>
             </TableRow></TableHead>
             <TableBody>
               {articulos.data?.map((articulo) => (
                 <TableRow key={articulo.id}>
                   <TableCell>{articulo.sku}</TableCell><TableCell>{articulo.nombre}</TableCell>
-                  <TableCell>{articulo.marca ?? '-'}</TableCell><TableCell>{articulo.color ?? '-'}</TableCell>
+                  <TableCell>{articulo.marca ?? '-'}</TableCell>
                   <TableCell align="right">{stockByArticle.get(articulo.id) ?? 0}</TableCell>
                   <TableCell align="right">
                     <IconButton aria-label="Vinculos" onClick={() => setRelationsArticle(articulo)}><LinkOutlined /></IconButton>
@@ -174,7 +206,7 @@ export default function Inventario() {
                 </TableRow>
               ))}
               {!articulos.data?.length && (
-                <TableRow><TableCell colSpan={6} align="center">No se encontraron artículos.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} align="center">No se encontraron artículos.</TableCell></TableRow>
               )}
             </TableBody>
           </Table>
@@ -190,7 +222,6 @@ export default function Inventario() {
               <TextField name="sku" label="SKU" required defaultValue={editing?.sku ?? ''} />
               <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre ?? ''} />
               <TextField name="marca" label="Marca" defaultValue={editing?.marca ?? ''} />
-              <TextField name="color" label="Color" defaultValue={editing?.color ?? ''} />
               <TextField name="descripcion" label="Descripción" multiline defaultValue={editing?.descripcion ?? ''} />
               <TextField name="imagenUrl" label="URL de imagen" defaultValue={editing?.imagenUrl ?? ''} />
               <Stack direction="row" spacing={2}>

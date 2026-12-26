@@ -42,7 +42,6 @@ public class CategoriaServiceImpl implements CategoriaService {
         if (request.getCodigo() != null) entity.setCodigo(request.getCodigo());
         if (request.getNombre() != null) entity.setNombre(request.getNombre());
         if (request.getDescripcion() != null) entity.setDescripcion(request.getDescripcion());
-        if (request.getColor() != null) entity.setColor(request.getColor());
         if (request.getCategoriaPadreId() != null) {
             Categoria padre = findEntity(request.getCategoriaPadreId());
             if (padre.getId().equals(id)) {

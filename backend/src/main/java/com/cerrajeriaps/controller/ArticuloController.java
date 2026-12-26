@@ -36,9 +36,11 @@ public class ArticuloController {
 
     @GetMapping
     public List<ArticuloResponse> findAll(@RequestParam(required = false) String q,
-                                          @RequestParam(required = false) Long categoriaId) {
-        if (q != null || categoriaId != null) {
-            return service.search(q, categoriaId);
+                                          @RequestParam(required = false) Long categoriaId,
+                                          @RequestParam(required = false) String marca,
+                                          @RequestParam(required = false) Long almacenId) {
+        if (q != null || categoriaId != null || marca != null || almacenId != null) {
+            return service.search(q, categoriaId, marca, almacenId);
         }
         return service.findAll();
     }

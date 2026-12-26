@@ -29,5 +29,4 @@ public class Categoria {
     private Categoria categoriaPadre;
 
     private String descripcion;
-    private String color;
 }

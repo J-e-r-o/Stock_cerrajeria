@@ -23,7 +23,6 @@ type AlertaReposicion = {
   sku: string
   nombre: string
   marca?: string
-  color?: string
   tipo: 'SIN_STOCK' | 'STOCK_BAJO'
   stock: number
   stockMinimo: number
@@ -56,9 +55,9 @@ export default function Reposicion() {
 
   function descargarCsv() {
     const rows = [
-      ['SKU', 'Artículo', 'Marca', 'Color', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad sugerida'],
+      ['SKU', 'Artículo', 'Marca', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad sugerida'],
       ...(alertas.data ?? []).map((item) => [
-        item.sku, item.nombre, item.marca ?? '', item.color ?? '',
+        item.sku, item.nombre, item.marca ?? '',
         item.tipo === 'SIN_STOCK' ? 'Sin stock' : 'Stock bajo',
         item.stock, item.stockMinimo, item.cantidadSugerida,
       ]),
@@ -114,7 +113,6 @@ export default function Reposicion() {
               <TableCell>SKU</TableCell>
               <TableCell>Artículo</TableCell>
               <TableCell>Marca</TableCell>
-              <TableCell>Color</TableCell>
               <TableCell align="right">Stock</TableCell>
               <TableCell align="right">Stock mínimo</TableCell>
               <TableCell align="right">Cantidad sugerida</TableCell>
@@ -133,14 +131,13 @@ export default function Reposicion() {
                 <TableCell>{item.sku}</TableCell>
                 <TableCell>{item.nombre}</TableCell>
                 <TableCell>{item.marca ?? '-'}</TableCell>
-                <TableCell>{item.color ?? '-'}</TableCell>
                 <TableCell align="right">{item.stock}</TableCell>
                 <TableCell align="right">{item.stockMinimo}</TableCell>
                 <TableCell align="right">{item.cantidadSugerida}</TableCell>
               </TableRow>
             ))}
             {!alertas.data.length && (
-              <TableRow><TableCell colSpan={8} align="center">No hay artículos sin stock ni con stock bajo.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={7} align="center">No hay artículos sin stock ni con stock bajo.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>

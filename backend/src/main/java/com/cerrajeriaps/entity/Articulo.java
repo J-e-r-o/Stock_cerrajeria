@@ -29,7 +29,6 @@ public class Articulo {
     private String nombre;
 
     private String marca;
-    private String color;
     private String descripcion;
 
     @Column(name = "imagen_url")

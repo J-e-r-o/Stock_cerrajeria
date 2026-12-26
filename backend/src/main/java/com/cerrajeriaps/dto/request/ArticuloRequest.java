@@ -22,8 +22,6 @@ public class ArticuloRequest {
     private String nombre;
     @Size(max = 255)
     private String marca;
-    @Size(max = 255)
-    private String color;
     private String descripcion;
     private String imagenUrl;
     @PositiveOrZero

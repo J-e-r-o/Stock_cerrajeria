@@ -12,7 +12,6 @@ public class ArticuloResponse {
     private String sku;
     private String nombre;
     private String marca;
-    private String color;
     private String descripcion;
     private String imagenUrl;
     private BigDecimal precioVenta;

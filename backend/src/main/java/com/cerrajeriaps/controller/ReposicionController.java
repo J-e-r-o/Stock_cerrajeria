@@ -128,13 +128,13 @@ public class ReposicionController {
         if (stock == 0) {
             return new AlertaReposicionResponse(
                     articulo.getId(), articulo.getSku(), articulo.getNombre(),
-                    articulo.getMarca(), articulo.getColor(), "SIN_STOCK",
+                    articulo.getMarca(), "SIN_STOCK",
                     stock, minimo, Math.max(minimo - stock, 0));
         }
         if (stock <= minimo) {
             return new AlertaReposicionResponse(
                     articulo.getId(), articulo.getSku(), articulo.getNombre(),
-                    articulo.getMarca(), articulo.getColor(), "STOCK_BAJO",
+                    articulo.getMarca(), "STOCK_BAJO",
                     stock, minimo, Math.max(minimo - stock, 0));
         }
         return null;
@@ -145,7 +145,6 @@ public class ReposicionController {
             String sku,
             String nombre,
             String marca,
-            String color,
             String tipo,
             int stock,
             int stockMinimo,

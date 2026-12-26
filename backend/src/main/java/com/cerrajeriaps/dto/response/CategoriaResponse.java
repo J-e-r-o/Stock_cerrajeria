@@ -11,5 +11,4 @@ public class CategoriaResponse {
     private String nombre;
     private Long categoriaPadreId;
     private String descripcion;
-    private String color;
 }

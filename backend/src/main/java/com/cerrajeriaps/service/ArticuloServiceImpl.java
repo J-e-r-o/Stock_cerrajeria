@@ -92,7 +92,6 @@ public class ArticuloServiceImpl implements ArticuloService {
         if (request.getSku() != null) entity.setSku(request.getSku());
         if (request.getNombre() != null) entity.setNombre(request.getNombre());
         if (request.getMarca() != null) entity.setMarca(request.getMarca());
-        if (request.getColor() != null) entity.setColor(request.getColor());
         if (request.getDescripcion() != null) entity.setDescripcion(request.getDescripcion());
         if (request.getImagenUrl() != null) entity.setImagenUrl(request.getImagenUrl());
         if (request.getPrecioVenta() != null) entity.setPrecioVenta(request.getPrecioVenta());
@@ -113,9 +112,10 @@ public class ArticuloServiceImpl implements ArticuloService {
     }
 
     @Override
-    public List<ArticuloResponse> search(String q, Long categoriaId) {
+    public List<ArticuloResponse> search(String q, Long categoriaId, String marca, Long almacenId) {
         String normalized = q == null || q.trim().isEmpty() ? null : q.trim();
-        return repository.search(normalized, categoriaId).stream().map(mapper::toResponse).toList();
+        String marcaNormalized = marca == null || marca.trim().isEmpty() ? null : marca.trim();
+        return repository.search(normalized, categoriaId, marcaNormalized, almacenId).stream().map(mapper::toResponse).toList();
     }
 
     @Override

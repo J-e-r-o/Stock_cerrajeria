@@ -11,7 +11,7 @@ import { api } from '../api'
 
 type Almacen = { id:number; codigo:string; nombre:string; descripcion?:string; estado:string }
 type Proveedor = { id:number; nombre:string; contacto?:string; email?:string; plazoEntregaDias:number; estado:string }
-type Categoria = { id:number; codigo:string; nombre:string; categoriaPadreId?:number; descripcion?:string; color?:string }
+type Categoria = { id:number; codigo:string; nombre:string; categoriaPadreId?:number; descripcion?:string }
 type Cliente = { id:number; nombre:string; email?:string; estado:string }
 
 const tabs = ['Almacenes', 'Proveedores', 'Categorías', 'Clientes']
@@ -111,16 +111,16 @@ function CategoriasCrud() {
   const save=useMutation({mutationFn:(body:Record<string,unknown>&{id?:number})=>{const {id,...payload}=body;return api<Categoria>(id?`/api/v1/categorias/${id}`:'/api/v1/categorias',{method:id?'PUT':'POST',body:JSON.stringify(payload)})},onSuccess:()=>{qc.invalidateQueries({queryKey:['categorias']});setOpen(false)}})
   const remove=useMutation({mutationFn:(id:number)=>api<void>(`/api/v1/categorias/${id}`,{method:'DELETE'}),onSuccess:()=>qc.invalidateQueries({queryKey:['categorias']})})
   function submit(event:FormEvent<HTMLFormElement>) {event.preventDefault();const form=new FormData(event.currentTarget);save.mutate({
-    ...(editing?{id:editing.id}:{}),codigo:String(form.get('codigo')),nombre:String(form.get('nombre')),categoriaPadreId:form.get('categoriaPadreId')?Number(form.get('categoriaPadreId')):null,descripcion:String(form.get('descripcion')||''),color:String(form.get('color')||'')||null
+    ...(editing?{id:editing.id}:{}),codigo:String(form.get('codigo')),nombre:String(form.get('nombre')),categoriaPadreId:form.get('categoriaPadreId')?Number(form.get('categoriaPadreId')):null,descripcion:String(form.get('descripcion')||'')
   })}
   return <CrudShell title="Categorías" onCreate={()=>{setEditing(null);setOpen(true)}}>
-    <TableRows query={query} rows={query.data??[]} columns={[['Código',(r:Categoria)=>r.codigo],['Nombre',(r:Categoria)=>r.nombre],['Color',(r:Categoria)=>r.color??'-']]} onEdit={(r)=>{setEditing(r);setOpen(true)}} onDelete={(r)=>remove.mutate(r.id)}/>
+    <TableRows query={query} rows={query.data??[]} columns={[['Código',(r:Categoria)=>r.codigo],['Nombre',(r:Categoria)=>r.nombre]]} onEdit={(r)=>{setEditing(r);setOpen(true)}} onDelete={(r)=>remove.mutate(r.id)}/>
     <Dialog open={open} onClose={()=>setOpen(false)} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nueva'} categoría</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
         {save.isError&&<Alert severity="error">{save.error.message}</Alert>}
         <TextField name="codigo" label="Código" required defaultValue={editing?.codigo??''}/><TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??''}/>
         <TextField name="categoriaPadreId" label="Categoría padre" select defaultValue={editing?.categoriaPadreId??''}><MenuItem value="">Ninguna</MenuItem>{query.data?.filter((c)=>c.id!==editing?.id).map((c)=><MenuItem key={c.id} value={c.id}>{c.nombre}</MenuItem>)}</TextField>
-        <TextField name="descripcion" label="Descripción" defaultValue={editing?.descripcion??''}/><TextField name="color" label="Color (#RRGGBB)" defaultValue={editing?.color??''}/>
+        <TextField name="descripcion" label="Descripción" defaultValue={editing?.descripcion??''}/>
       </Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancelar</Button><Button type="submit" variant="contained">Guardar</Button></DialogActions>
     </Box></Dialog>
   </CrudShell>
