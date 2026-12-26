@@ -29,7 +29,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> handleResponseStatusException(ResponseStatusException ex) {
         HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
-        return build(status, ex.getReason() != null ? ex.getReason() : "Request failed", null);
+        return build(status, ex.getReason() != null ? ex.getReason() : "No se pudo completar la operación", null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -37,7 +37,7 @@ public class GlobalExceptionHandler {
         Map<String, String> details = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
                 .forEach(error -> details.put(error.getField(), error.getDefaultMessage()));
-        return build(HttpStatus.BAD_REQUEST, "Validation failed", details);
+        return build(HttpStatus.BAD_REQUEST, "Hay datos que no son válidos", details);
     }
 
     @ExceptionHandler(UserNotFoundException.class)
@@ -47,16 +47,16 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
-        return build(HttpStatus.CONFLICT, "Database constraint violation", null);
+        return build(HttpStatus.CONFLICT, "No se pudo: ese dato ya existe o se está usando en otro lado", null);
     }
 
     @ExceptionHandler(InvalidDataAccessApiUsageException.class)
     public ResponseEntity<Map<String, Object>> handleInvalidDataAccess(InvalidDataAccessApiUsageException ex) {
-        return build(HttpStatus.CONFLICT, "Invalid database operation", null);
+        return build(HttpStatus.CONFLICT, "No se pudo completar la operación", null);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
-        return build(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error", null);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "Hubo un error en el servidor. Probá de nuevo.", null);
     }
 }

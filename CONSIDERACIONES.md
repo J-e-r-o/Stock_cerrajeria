@@ -26,14 +26,14 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 | Sección | Qué hace |
 |---|---|
-| Panel | Valor del stock, cantidad de artículos, top 5 por stock y alertas de stock mínimo |
-| Inventario | Alta, edición y baja de artículos, búsqueda, filtro por categoría, y vínculos con categorías y proveedores |
+| Panel | Accesos a todas las pantallas, valor del stock, cantidad de artículos, top 5 por stock y alertas de stock mínimo |
+| Inventario | Alta y edición de artículos en una página aparte, baja, búsqueda, filtro por categoría, marca y almacén, y vínculos con categorías y proveedores |
 | Movimientos | Entrada, venta (con canal y n.º de orden), consumo, pérdida, transferencia y ajuste |
 | Inventario físico | Cierre mensual por artículo y almacén, con CSV e impresión |
 | Catálogos | Almacenes, proveedores, categorías y clientes |
 | Personal | Alta con invitación por correo, edición y baja de usuarios |
 | Informes | Ventas y stock por categoría, entradas y salidas por fecha, con CSV e impresión |
-| Ajustes | Cada usuario cambia su nombre y su contraseña, y conecta o desconecta su cuenta de Google |
+| Ajustes | Cada usuario cambia su nombre, su email y su contraseña, conecta o desconecta su cuenta de Google y elige el tema: sistema (por defecto), claro u oscuro. Se guarda en el dispositivo |
 
 ### 1.2 Reglas de stock
 
@@ -57,7 +57,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 - El primer usuario se crea al arrancar con `ADMIN_EMAIL`/`ADMIN_PASSWORD` si no hay ninguno.
 - Por ahora no hay roles: todos los usuarios ven Personal y pueden invitar, editar y borrar a los demás. Nadie se puede borrar a sí mismo.
 - El login responde lo mismo si el email no existe o si la contraseña está mal. Después de 10 intentos con un email, lo bloquea 15 minutos.
-- Al cambiar la contraseña se cierran las demás sesiones de ese usuario.
+- Al cambiar la contraseña o el email se cierran las demás sesiones de ese usuario. En Ajustes, los dos cambios piden la contraseña actual.
 - **Google:** se puede conectar cualquier cuenta, aunque el email sea otro, pero cada una sirve para un solo usuario. Para conectar o desconectar se pide la contraseña. Con una cuenta sin conectar no se puede entrar.
 - Desde Personal se puede desconectar el Google de otro usuario. Conectar o desconectar cierra las demás sesiones de ese usuario.
 - La sesión dura 1 hora y se guarda en `localStorage`. No hay refresh token.
@@ -66,6 +66,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 - **Invitación:** el usuario nuevo elige su contraseña desde un enlace que vence a las 72 horas. Si el correo no sale, el usuario no se crea.
 - **Recuperar contraseña:** el enlace vence a los 30 minutos y se puede pedir uno por minuto.
+- **Cambio de email (Ajustes):** no se aplica hasta confirmarlo desde el enlace enviado a la dirección nueva, que vence a las 24 horas. A la anterior llega otro enlace que cancela el cambio durante 7 días, aunque ya esté confirmado. Desde Ajustes también se cancela mientras está pendiente. Sin el envío de correos configurado, el email solo se cambia desde Personal, donde se aplica en el momento y sin avisos.
 - Los enlaces sirven una sola vez. Al abrir uno vencido o usado, la página lo avisa.
 - Los diseños se cambian en `backend/src/main/resources/correos/` (ver el README).
 
@@ -88,7 +89,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 - **No se puede ajustar a 0.** El ajuste carga la cantidad contada, pero la API y la base exigen que sea mayor que 0. Si en el conteo no queda nada, hay que registrar una pérdida o un consumo.
 - **El cierre mensual usa el stock de hoy**, aunque se elija un mes anterior. Hay que generarlo el último día del mes, y sobrescribir un cierre viejo lo reemplaza por el stock actual.
-- **Las fechas usan UTC.** Los informes cortan el día en UTC: con hora de Argentina o Uruguay, un movimiento de las 21:00 en adelante cuenta para el día siguiente. El mes que propone Inventario físico tiene el mismo problema.
+- **Los días son los de Uruguay.** Las fechas se guardan con su zona horaria e Informes corta el día a la medianoche de `America/Montevideo`, sin importar la zona del servidor. Las fechas que proponen Informes e Inventario físico salen del reloj de cada dispositivo.
 - **Un artículo con varias categorías se cuenta en cada una**, así que la suma por categoría puede dar más que el total.
 - **Las alertas incluyen artículos inactivos** y los que tienen stock y mínimo en 0.
 - **El formulario de movimientos está incompleto.** La API acepta precio, proveedor, cliente y varios artículos por movimiento; la pantalla permite un solo artículo y no pide esos datos. Por eso las entradas cargadas desde la web no actualizan el último precio de compra.
@@ -100,7 +101,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 - El límite de intentos de ingreso es por email: alguien que conozca el email de otro puede bloquearle el ingreso 15 minutos. Las sesiones abiertas siguen andando, y recuperar la contraseña lo desbloquea.
 - El conteo de intentos está en memoria: se reinicia con el backend y no se comparte entre varias instancias.
 - Al no haber roles, cualquier usuario puede borrar a otro o cambiarle el email, y con eso pedir una contraseña nueva y entrar con esa cuenta.
-- Si le roban a alguien su cuenta de Google y su email del sistema es ese mismo Gmail, desconectar Google no alcanza: podrían pedir una contraseña nueva por correo. Hay que cambiarle también el email desde Personal.
+- Si le roban a alguien su cuenta de Google y su email del sistema es ese mismo Gmail, desconectar Google no alcanza: podrían pedir una contraseña nueva por correo. Hay que cambiar también el email, desde Ajustes o desde Personal.
 - Los movimientos no guardan quién los hizo.
 
 ### 3.3 Correos
@@ -111,7 +112,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 3.4 Repo y tests
 
-- Hay 51 tests del backend: movimientos, concurrencia de stock, tiempo real, seguridad, usuarios y correos. **Panel, Informes y el cierre mensual no tienen tests**, y el frontend tampoco.
+- Hay 54 tests del backend: movimientos, concurrencia de stock, tiempo real, seguridad, usuarios y correos. **Panel y el cierre mensual no tienen tests**, Informes solo prueba el corte de los días, y el frontend tampoco.
 - Los tests necesitan PostgreSQL en `localhost:5432` con una base `stock_test`, y algunos usan la base del `.env`. Testcontainers está en el `pom.xml` pero no se usa; serviría para que corran solos, también en CI.
 - `backend/mvnw.cmd` está en el repo pero faltan `mvnw` y `.mvn/wrapper/`: el wrapper de Maven no funciona.
 - Panel, Informes y el cierre mensual tienen la lógica en el controlador; el resto del backend usa servicios.
@@ -220,7 +221,7 @@ El código ya tomó una posición en varias; falta confirmar que sea la correcta
 | ¿El cierre de mes es automático? | No, lo genera alguien desde Inventario físico |
 | ¿Dónde se guardan las imágenes (`imagen_url`)? | Es un enlace externo; no se suben archivos y todavía no se muestran |
 | ¿Quién genera el PDF/CSV? | El navegador |
-| ¿En qué moneda están los precios? | No se guarda la moneda; el Panel muestra pesos argentinos (ARS) |
+| ¿En qué moneda están los precios? | No se guarda la moneda; la app muestra pesos uruguayos (UYU) |
 
 Sin definir:
 1. ¿Se aprueba el MER del apartado 05 tal como quedó en el código?

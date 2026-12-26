@@ -6,7 +6,7 @@ import lombok.NoArgsConstructor;
 
 @Data
 @NoArgsConstructor
-public class PasswordLinkRequest {
+public class MailLinkRequest {
     @NotBlank
     private String token;
 }

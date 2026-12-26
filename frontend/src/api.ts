@@ -24,10 +24,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       logout()
       window.location.assign('/login')
     }
-    let message = `Error ${response.status}`
+    let message = `No se pudo completar la operación (error ${response.status})`
     try {
       const body = await response.json()
-      message = body.details ? JSON.stringify(body.details) : body.error ?? message
+      message = body.details ? Object.entries(body.details).map(([field, error]) => `${field}: ${error}`).join('. ') : body.error ?? message
     } catch {
       // Keep status-based fallback.
     }

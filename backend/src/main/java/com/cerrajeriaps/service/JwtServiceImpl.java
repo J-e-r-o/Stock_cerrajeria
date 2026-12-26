@@ -26,6 +26,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 
 @Service
@@ -34,6 +35,7 @@ public class JwtServiceImpl implements JwtService {
     private static final String PASSWORD_CLAIM = "pwd";
     // Different claim, so that a mailed link is not a session and a session is not a mailed link
     private static final String PASSWORD_LINK_CLAIM = "link";
+    private static final String EMAIL_CHANGE_CLAIM = "cancelEmail";
     private final PrivateKey privateKey;
     private final PublicKey publicKey;
     @Value("${security.jwt.expiration-time}")
@@ -104,6 +106,24 @@ public class JwtServiceImpl implements JwtService {
     @Override
     public boolean matchesPasswordLink(String token, String encodedPassword) {
         return this.claimMatches(token, PASSWORD_LINK_CLAIM, encodedPassword);
+    }
+
+    // The subject is not an email, so it can never be taken for a session or for a password link
+    @Override
+    public String generateEmailChangeToken(User user, boolean cancel, Duration validity) {
+        return this.buildToken(
+                Map.of(EMAIL_CHANGE_CLAIM, cancel, "from", user.getEmail(), "to", user.getPendingEmail()),
+                user.getPublicId().toString(), validity.toMillis());
+    }
+
+    @Override
+    public EmailChange readEmailChange(String token, boolean cancel) {
+        Claims claims = this.extractAllClaims(token);
+        if (!Boolean.valueOf(cancel).equals(claims.get(EMAIL_CHANGE_CLAIM, Boolean.class))) {
+            throw new JwtException("Not an email change link of this kind");
+        }
+        return new EmailChange(UUID.fromString(claims.getSubject()),
+                claims.get("from", String.class), claims.get("to", String.class));
     }
 
     private boolean claimMatches(String token, String claim, String value) {

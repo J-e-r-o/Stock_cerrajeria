@@ -1,8 +1,6 @@
 import {
   Alert,
-  Box,
   Button,
-  CircularProgress,
   Checkbox,
   Dialog,
   DialogActions,
@@ -23,6 +21,11 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../api'
+import FilterButton from '../FilterButton'
+import PageHeader from '../PageHeader'
+import TableSkeleton from '../TableSkeleton'
+import { toast } from '../toast'
+import { hoy, mes, pesos } from '../format'
 
 type Almacen = { id: number; nombre: string }
 type InventarioFisico = {
@@ -36,11 +39,9 @@ type InventarioFisico = {
   valor: number
 }
 
-const currentMonth = new Date().toISOString().slice(0, 7)
-
 export default function InventarioFisico() {
   const queryClient = useQueryClient()
-  const [periodo, setPeriodo] = useState(currentMonth)
+  const [periodo, setPeriodo] = useState(() => hoy().slice(0, 7))
   const [almacenId, setAlmacenId] = useState('')
   const [confirmarCierre, setConfirmarCierre] = useState(false)
   const [sobrescribir, setSobrescribir] = useState(false)
@@ -64,6 +65,7 @@ export default function InventarioFisico() {
       queryClient.invalidateQueries({ queryKey: ['stock-mensual'] })
       setConfirmarCierre(false)
       setSobrescribir(false)
+      toast('El cierre quedó guardado')
     },
   })
 
@@ -85,52 +87,47 @@ export default function InventarioFisico() {
 
   return (
     <>
-      <Typography variant="h4" component="h1" sx={{ mb: 3 }}>Inventario físico</Typography>
-      <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: 'center' }}>
+      <PageHeader
+        action={<Button variant="contained" onClick={() => setConfirmarCierre(true)}>Generar cierre del mes</Button>}
+      />
+
+      <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center', mb: 2, displayPrint: 'none' }}>
+        <FilterButton restore={() => { setPeriodo(periodo); setAlmacenId(almacenId) }}>
           <TextField
             label="Mes"
             type="month"
             value={periodo}
             onChange={(event) => setPeriodo(event.target.value)}
-            sx={{ minWidth: 180 }}
           />
           <TextField
             label="Almacén"
             select
             value={almacenId}
             onChange={(event) => setAlmacenId(event.target.value)}
-            sx={{ minWidth: 220 }}
           >
             <MenuItem value="">Todos</MenuItem>
             {almacenes.data?.map((almacen) => (
               <MenuItem key={almacen.id} value={almacen.id}>{almacen.nombre}</MenuItem>
             ))}
           </TextField>
-          <Button variant="contained" onClick={() => setConfirmarCierre(true)}>
-            Generar cierre
-          </Button>
-          <Button variant="outlined" onClick={descargarCsv} disabled={!inventario.data?.length}>
-            Descargar CSV
-          </Button>
-          <Button variant="outlined" onClick={() => window.print()} disabled={!inventario.data?.length}>
-            Imprimir / PDF
-          </Button>
-        </Stack>
-        {cerrar.isError && <Alert severity="error" sx={{ mt: 2 }}>{cerrar.error.message}</Alert>}
-        {cerrar.isSuccess && <Alert severity="success" sx={{ mt: 2 }}>Cierre generado.</Alert>}
-      </Paper>
+        </FilterButton>
+        <Button variant="outlined" onClick={descargarCsv} disabled={!inventario.data?.length}>Descargar planilla</Button>
+        <Button variant="outlined" onClick={() => window.print()} disabled={!inventario.data?.length}>Imprimir</Button>
+      </Stack>
+      <Typography sx={{ mb: 2 }}>
+        Cierre de <strong>{mes(periodo)}</strong>, {almacenId ? almacenes.data?.find((item) => item.id === Number(almacenId))?.nombre : 'todos los almacenes'}
+      </Typography>
 
       <Dialog open={confirmarCierre} onClose={() => setConfirmarCierre(false)}>
-        <DialogTitle>Confirmar cierre mensual</DialogTitle>
+        <DialogTitle>¿Generar el cierre?</DialogTitle>
         <DialogContent>
           <Typography sx={{ mb: 1 }}>
-            Se generará el inventario físico de {periodo} con el stock actual.
+            Se va a guardar el stock de hoy como cierre de {mes(periodo)}. Conviene hacerlo el último día del mes.
           </Typography>
           {inventario.data?.length ? (
             <FormControlLabel
               control={<Checkbox checked={sobrescribir} onChange={(event) => setSobrescribir(event.target.checked)} />}
-              label="Ya existe un cierre; permitir sobrescribirlo"
+              label="Ese mes ya tiene un cierre. Quiero reemplazarlo."
             />
           ) : null}
         </DialogContent>
@@ -139,23 +136,22 @@ export default function InventarioFisico() {
           <Button
             variant="contained"
             loading={cerrar.isPending}
+            disabled={!!inventario.data?.length && !sobrescribir}
             onClick={() => cerrar.mutate(sobrescribir)}
           >
-            Confirmar
+            Generar cierre
           </Button>
         </DialogActions>
       </Dialog>
 
-      {inventario.isLoading ? (
-        <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>
-      ) : inventario.isError ? (
+      {inventario.isError ? (
         <Alert severity="error">No se pudo cargar el inventario físico.</Alert>
       ) : (
         <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
           <Table>
             <TableHead>
               <TableRow>
-                <TableCell>SKU</TableCell>
+                <TableCell>Código</TableCell>
                 <TableCell>Artículo</TableCell>
                 <TableCell>Almacén</TableCell>
                 <TableCell align="right">Cantidad</TableCell>
@@ -163,16 +159,16 @@ export default function InventarioFisico() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {inventario.data?.map((item) => (
+              {inventario.isLoading ? <TableSkeleton columns={5} height={23} /> : inventario.data?.map((item) => (
                 <TableRow key={`${item.articuloId}-${item.almacenId}`}>
-                  <TableCell>{item.sku}</TableCell>
-                  <TableCell>{item.articulo}</TableCell>
-                  <TableCell>{item.almacen}</TableCell>
-                  <TableCell align="right">{item.cantidad}</TableCell>
-                  <TableCell align="right">{item.valor}</TableCell>
+                  <TableCell data-label="Código">{item.sku}</TableCell>
+                  <TableCell data-label="Artículo">{item.articulo}</TableCell>
+                  <TableCell data-label="Almacén">{item.almacen}</TableCell>
+                  <TableCell data-label="Cantidad" align="right">{item.cantidad}</TableCell>
+                  <TableCell data-label="Valor" align="right">{pesos(item.valor)}</TableCell>
                 </TableRow>
               ))}
-              {!inventario.data?.length && (
+              {inventario.data?.length === 0 && (
                 <TableRow><TableCell colSpan={5} align="center">No hay cierres para este período.</TableCell></TableRow>
               )}
             </TableBody>

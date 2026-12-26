@@ -3,12 +3,13 @@ package com.cerrajeriaps.controller;
 import com.cerrajeriaps.dto.request.ForgotPasswordRequest;
 import com.cerrajeriaps.dto.request.GoogleLoginRequest;
 import com.cerrajeriaps.dto.request.LoginRequest;
-import com.cerrajeriaps.dto.request.PasswordLinkRequest;
+import com.cerrajeriaps.dto.request.MailLinkRequest;
 import com.cerrajeriaps.dto.request.ResetPasswordRequest;
 import com.cerrajeriaps.dto.response.LoginResponse;
 import com.cerrajeriaps.dto.response.TokenResponse;
 import com.cerrajeriaps.service.interfaces.AuthService;
 import com.cerrajeriaps.service.interfaces.GoogleService;
+import com.cerrajeriaps.service.interfaces.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -22,10 +23,12 @@ public class AuthController {
 
     private final AuthService authService;
     private final GoogleService googleService;
+    private final UserService userService;
 
-    public AuthController(AuthService authService, GoogleService googleService) {
+    public AuthController(AuthService authService, GoogleService googleService, UserService userService) {
         this.authService = authService;
         this.googleService = googleService;
+        this.userService = userService;
     }
 
     @PostMapping("/login")
@@ -52,7 +55,7 @@ public class AuthController {
 
     // POST, so the token does not end up in server logs
     @PostMapping("/check-link")
-    public ResponseEntity<Void> checkPasswordLink(@Valid @RequestBody PasswordLinkRequest dto){
+    public ResponseEntity<Void> checkPasswordLink(@Valid @RequestBody MailLinkRequest dto){
         authService.checkPasswordLink(dto.getToken());
         return ResponseEntity.noContent().build();
     }
@@ -60,6 +63,18 @@ public class AuthController {
     @PostMapping("/reset-password")
     public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest dto){
         authService.resetPassword(dto);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/confirm-email")
+    public ResponseEntity<Void> confirmEmail(@Valid @RequestBody MailLinkRequest dto){
+        userService.confirmEmail(dto.getToken());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/cancel-email")
+    public ResponseEntity<Void> cancelEmail(@Valid @RequestBody MailLinkRequest dto){
+        userService.cancelEmail(dto.getToken());
         return ResponseEntity.noContent().build();
     }
 

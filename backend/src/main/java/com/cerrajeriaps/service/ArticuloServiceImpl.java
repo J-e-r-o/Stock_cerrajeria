@@ -47,7 +47,7 @@ public class ArticuloServiceImpl implements ArticuloService {
     @Override
     public ArticuloResponse create(ArticuloRequest request) {
         if (repository.existsBySku(request.getSku())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un artículo con ese SKU");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un artículo con ese código");
         }
         if (request.getAlmacenInicialId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El almacén inicial es obligatorio");

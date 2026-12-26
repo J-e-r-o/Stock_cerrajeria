@@ -1,15 +1,19 @@
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogTitle, IconButton, Paper, Snackbar, Stack, Table, TableBody,
+  Alert, Box, Button, DialogActions, DialogContent,
+  DialogTitle, Paper, Stack, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
-import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
-import EditOutlined from '@mui/icons-material/EditOutlined'
 import LinkOff from '@mui/icons-material/LinkOff'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
+import FormDialog from '../FormDialog'
+import PageHeader from '../PageHeader'
+import RowActions from '../RowActions'
+import TableSkeleton from '../TableSkeleton'
 import { getSession } from '../auth'
+import { toast } from '../toast'
+import ConfirmDialog from '../ConfirmDialog'
 import GoogleLogo from '../GoogleLogo'
 
 type Usuario = { publicId: string; name: string; email: string; google: boolean }
@@ -18,7 +22,8 @@ export default function Personal() {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Usuario | null>(null)
-  const [message, setMessage] = useState('')
+  const [deleting, setDeleting] = useState<Usuario | null>(null)
+  const [disconnecting, setDisconnecting] = useState<Usuario | null>(null)
   const usuarios = useQuery({ queryKey: ['usuarios'], queryFn: () => api<Usuario[]>('/api/v1/user') })
   const save = useMutation({
     mutationFn: (body: object) => api<Usuario>(editing ? `/api/v1/user/${editing.publicId}` : '/api/v1/user/create', {
@@ -27,25 +32,29 @@ export default function Personal() {
     onSuccess: ({ email }) => {
       queryClient.invalidateQueries({ queryKey: ['usuarios'] })
       setOpen(false)
-      setMessage(editing ? 'Cambios guardados' : `Invitación enviada a ${email}`)
+      toast(editing ? 'Cambios guardados' : `Invitación enviada a ${email}`)
     },
   })
   const remove = useMutation({
     mutationFn: (usuario: Usuario) => api<void>(`/api/v1/user/${usuario.publicId}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['usuarios'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['usuarios'] })
+      setDeleting(null)
+      toast('Usuario eliminado')
+    },
   })
 
   const disconnect = useMutation({
     mutationFn: (usuario: Usuario) => api<void>(`/api/v1/user/${usuario.publicId}/google`, { method: 'DELETE' }),
     onSuccess: (_, usuario) => {
       queryClient.invalidateQueries({ queryKey: ['usuarios'] })
-      setMessage(`Google desconectado de ${usuario.name}`)
+      setDisconnecting(null)
+      toast(`Google desconectado de ${usuario.name}`)
     },
   })
 
   function openForm(usuario: Usuario | null) {
     setEditing(usuario)
-    save.reset()
     setOpen(true)
   }
 
@@ -57,63 +66,51 @@ export default function Personal() {
 
   return (
     <>
-      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Typography variant="h4" component="h1">Personal</Typography>
-        <Button variant="contained" onClick={() => openForm(null)}>Nuevo usuario</Button>
-      </Stack>
+      <PageHeader action={<Button variant="contained" onClick={() => openForm(null)}>Nuevo usuario</Button>} />
       {usuarios.isError && <Alert severity="error" sx={{ mb: 2 }}>No se pudo cargar el personal.</Alert>}
-      {remove.isError && <Alert severity="error" sx={{ mb: 2 }}>{remove.error.message}</Alert>}
-      {disconnect.isError && <Alert severity="error" sx={{ mb: 2 }}>{disconnect.error.message}</Alert>}
 
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
-        {usuarios.isLoading ? <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box> : (
           <Table>
             <TableHead><TableRow>
               <TableCell>Nombre</TableCell><TableCell>Email</TableCell>
               <TableCell align="right">Acciones</TableCell>
             </TableRow></TableHead>
             <TableBody>
-              {usuarios.data?.map((usuario) => (
+              {usuarios.isLoading ? <TableSkeleton columns={3} height={44} /> : usuarios.data?.map((usuario) => (
                 <TableRow key={usuario.publicId}>
-                  <TableCell>
+                  <TableCell data-label="Nombre">
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                       <span>{usuario.name}</span>
                       {usuario.google && <GoogleLogo />}
                     </Stack>
                   </TableCell>
-                  <TableCell>{usuario.email}</TableCell>
-                  <TableCell align="right">
+                  <TableCell data-label="Email">{usuario.email}</TableCell>
+                  <TableCell data-label="" align="right">
                     {/* Your own user is changed in Ajustes */}
                     {usuario.email === getSession()?.email ? 'Tu usuario' : (
-                      <>
+                      <RowActions item="usuario" name={usuario.name} onEdit={() => openForm(usuario)} onDelete={() => setDeleting(usuario)}>
                         {usuario.google && (
-                          <IconButton title="Desconectar Google" aria-label={`Desconectar Google de ${usuario.name}`} onClick={() => {
-                            if (window.confirm(`¿Desconectar el Google de ${usuario.name}? Se cierran sus sesiones y va a entrar con su contraseña.`)) disconnect.mutate(usuario)
-                          }}><LinkOff /></IconButton>
+                          <Button startIcon={<LinkOff />} aria-label={`Desconectar Google de ${usuario.name}`} onClick={() => setDisconnecting(usuario)}>
+                            Desconectar Google
+                          </Button>
                         )}
-                        <IconButton aria-label={`Editar ${usuario.name}`} onClick={() => openForm(usuario)}><EditOutlined /></IconButton>
-                        <IconButton aria-label={`Eliminar ${usuario.name}`} onClick={() => {
-                          if (window.confirm(`¿Eliminar a ${usuario.name}? No va a poder ingresar más.`)) remove.mutate(usuario)
-                        }}><DeleteOutlined /></IconButton>
-                      </>
+                      </RowActions>
                     )}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        )}
       </Paper>
 
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
+      <FormDialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
         <Box component="form" onSubmit={submit}>
           <DialogTitle>{editing ? 'Editar usuario' : 'Nuevo usuario'}</DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
-              {save.isError && <Alert severity="error">{save.error.message}</Alert>}
               <TextField name="name" label="Nombre" required autoComplete="off" defaultValue={editing?.name ?? ''} />
               <TextField name="email" label="Email" type="email" required autoComplete="off" defaultValue={editing?.email ?? ''} />
-              {!editing && <Typography variant="body2" color="text.secondary">Le va a llegar un correo para elegir su contraseña.</Typography>}
+              {!editing && <Typography variant="body2" color="textSecondary">Le va a llegar un correo para elegir su contraseña.</Typography>}
             </Stack>
           </DialogContent>
           <DialogActions>
@@ -121,8 +118,28 @@ export default function Personal() {
             <Button type="submit" variant="contained" loading={save.isPending}>{editing ? 'Guardar' : 'Crear'}</Button>
           </DialogActions>
         </Box>
-      </Dialog>
-      <Snackbar open={message !== ''} autoHideDuration={4000} onClose={() => setMessage('')} message={message} />
+      </FormDialog>
+      {deleting && (
+        <ConfirmDialog
+          title="Eliminar usuario"
+          loading={remove.isPending}
+          onClose={() => setDeleting(null)}
+          onConfirm={() => remove.mutate(deleting)}
+        >
+          ¿Eliminar a {deleting.name}? No va a poder ingresar más.
+        </ConfirmDialog>
+      )}
+      {disconnecting && (
+        <ConfirmDialog
+          title="Desconectar Google"
+          action="Desconectar"
+          loading={disconnect.isPending}
+          onClose={() => setDisconnecting(null)}
+          onConfirm={() => disconnect.mutate(disconnecting)}
+        >
+          ¿Desconectar el Google de {disconnecting.name}? Se cierran sus sesiones y va a entrar con su contraseña.
+        </ConfirmDialog>
+      )}
     </>
   )
 }

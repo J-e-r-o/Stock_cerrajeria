@@ -12,8 +12,16 @@ public interface UserService {
     List<UserResponse> findAll();
     UserResponse createUser(UserRequest userRequest);
     UserResponse updateUser(UserRequest userRequest, UUID publicId);
-    /** Returns a new token: changing the password invalidates the previous ones. */
+    /**
+     * Returns a new token: changing the password invalidates the previous ones.
+     * A new email is not applied yet: it waits for the link sent to it.
+     */
     LoginResponse updateCurrentUser(UserRequest userRequest, String email);
+    void cancelPendingEmail(String email);
+    /** From the link sent to the new address. Closes the sessions of the user. */
+    void confirmEmail(String token);
+    /** From the link sent to the previous address. Also undoes a change that was already confirmed. */
+    void cancelEmail(String token);
     /** Connects or disconnects the Google account. Returns a new token: the previous ones stop working. */
     LoginResponse updateCurrentUserGoogle(GoogleAccountRequest request, String email);
     /** From Personal, without the password of the user. Closes the sessions of the user. */

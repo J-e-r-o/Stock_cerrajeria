@@ -69,7 +69,7 @@ Al estar en el mismo dominio, el frontend puede llamar a la API con rutas relati
 
 ## Correos
 
-El sistema manda dos correos: la invitación a un usuario nuevo (para que elija su contraseña) y la recuperación de contraseña. Se configuran en `.env`:
+El sistema manda la invitación a un usuario nuevo (para que elija su contraseña), la recuperación de contraseña y, al cambiar el email en Ajustes, uno a la dirección nueva para confirmarlo y otro a la anterior para poder cancelarlo. Se configuran en `.env`:
 
 | Variable | Valor |
 |---|---|
@@ -84,10 +84,10 @@ Los diseños están en `backend/src/main/resources/correos/`:
 |---|---|
 | `estilos.css` | Colores, letras y espacios de todos los correos |
 | `base.html` | Estructura común: encabezado con logo y pie |
-| `invitacion.html`, `recuperar.html` | Texto de cada correo; la primera línea es el asunto |
+| `invitacion.html`, `recuperar.html`, `confirmar-email.html`, `cancelar-email.html` | Texto de cada correo; la primera línea es el asunto |
 | `logo.png` | Logo del encabezado |
 
-Se pueden usar `{{nombre}}`, `{{email}}`, `{{enlace}}` y `{{vencimiento}}`. Los cambios se aplican al reconstruir (`docker compose up -d --build app`).
+Se pueden usar `{{nombre}}`, `{{email}}`, `{{emailNuevo}}` (solo en los de cambio de email), `{{enlace}}` y `{{vencimiento}}`. Los cambios se aplican al reconstruir (`docker compose up -d --build app`).
 
 ## Ingresar con Google
 

@@ -28,7 +28,11 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.charset.StandardCharsets;
 
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -139,16 +143,14 @@ class ApiIntegrationTests {
     }
 
     @Test
-    void userChangesOnlyOwnNameAndPassword() throws Exception {
+    void userChangesOwnNameAndPassword() throws Exception {
         String email = "ajustes-" + System.nanoTime() + "@test.local";
         createUser(login("api@test.local", "test-password"), """
                 {"name":"Antes","email":"%s","password":"clave-vieja"}
                 """.formatted(email), 201);
         String token = login(email, "clave-vieja");
 
-        String updated = updateMe(token, "{\"name\":\"Despues\",\"email\":\"otro@test.local\"}", 200);
-        assertTrue(updated.contains("Despues"));
-        assertTrue(updated.contains(email));
+        assertTrue(updateMe(token, "{\"name\":\"Despues\"}", 200).contains("Despues"));
         login(email, "clave-vieja");
 
         updateMe(token, "{\"name\":\" \"}", 400);
@@ -160,6 +162,74 @@ class ApiIntegrationTests {
         updateMe(token, "{\"name\":\"Sesion vieja\"}", 401);
         updateMe(newToken, "{\"name\":\"Sesion nueva\"}", 200);
         login(email, "clave-nueva");
+    }
+
+    @Test
+    void emailChangesOnlyWhenConfirmedAndCanBeCancelled() throws Exception {
+        String email = "correo-" + System.nanoTime() + "@test.local";
+        String newEmail = "nuevo-" + email;
+        createUser(login("api@test.local", "test-password"), """
+                {"name":"Ana","email":"%s","password":"clave"}
+                """.formatted(email), 201);
+        String session = login(email, "clave");
+        String change = "{\"email\":\"%s\",\"currentPassword\":\"%s\"}";
+
+        updateMe(session, "{\"email\":\"%s\"}".formatted(newEmail), 400);
+        updateMe(session, change.formatted(newEmail, "otra"), 400);
+        updateMe(session, change.formatted(email, "clave"), 400);
+        updateMe(session, change.formatted("api@test.local", "clave"), 400);
+        updateMe(session, change.formatted("no-es-un-email", "clave"), 400);
+
+        // Cancelled from Ajustes: neither link does anything afterwards
+        updateMe(session, change.formatted(newEmail, "clave"), 200);
+        List<MimeMessage> mails = mails(2);
+        assertEquals(newEmail, mails.get(0).getAllRecipients()[0].toString());
+        assertEquals(email, mails.get(1).getAllRecipients()[0].toString());
+        String confirm = linkToken(html(mails.get(0)), "confirmar-email");
+        String cancel = linkToken(html(mails.get(1)), "cancelar-email");
+        login(email, "clave");
+        deleteUser(session, "/api/v1/user/me/email", 204);
+        emailLink("confirm-email", confirm, 400);
+        emailLink("cancel-email", cancel, 400);
+
+        // Each link only does its own thing, and none of them is a session
+        updateMe(session, change.formatted(newEmail, "clave"), 200);
+        mails = mails(4);
+        confirm = linkToken(html(mails.get(2)), "confirmar-email");
+        cancel = linkToken(html(mails.get(3)), "cancelar-email");
+        emailLink("confirm-email", cancel, 400);
+        emailLink("cancel-email", confirm, 400);
+        emailLink("confirm-email", session, 400);
+        updateMe(confirm, "{\"name\":\"No es una sesion\"}", 401);
+        resetPassword(confirm, "otra", 400);
+
+        emailLink("confirm-email", confirm, 204);
+        emailLink("confirm-email", confirm, 400);
+        updateMe(session, "{\"name\":\"Sesion vieja\"}", 401);
+        login(newEmail, "clave");
+
+        // The previous address can still undo it
+        emailLink("cancel-email", cancel, 204);
+        emailLink("cancel-email", cancel, 400);
+        login(email, "clave");
+        failedLogin(newEmail, 400);
+    }
+
+    @Test
+    void emailChangeIsNotKeptWhenItsMailFails() throws Exception {
+        String email = "falla-" + System.nanoTime() + "@test.local";
+        createUser(login("api@test.local", "test-password"), """
+                {"name":"Ana","email":"%s","password":"clave"}
+                """.formatted(email), 201);
+        doThrow(new MailSendException("down")).when(mailSender).send(any(MimeMessage.class));
+
+        updateMe(login(email, "clave"), "{\"email\":\"nuevo-%s\",\"currentPassword\":\"clave\"}".formatted(email), 502);
+
+        assertNull(userRepository.findByEmail(email).orElseThrow().getPendingEmail());
+    }
+
+    private void emailLink(String path, String token, int expectedStatus) throws Exception {
+        postAuth(path, "{\"token\":\"%s\"}".formatted(token), expectedStatus);
     }
 
     @Test
@@ -201,11 +271,16 @@ class ApiIntegrationTests {
 
     /** HTML of the last mail, once the given number of mails was sent. */
     private String lastMail(int count) throws Exception {
+        return html(mails(count).getLast());
+    }
+
+    private List<MimeMessage> mails(int count) throws Exception {
         ArgumentCaptor<MimeMessage> mail = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mailSender, timeout(5000).times(count)).send(mail.capture());
-        MimeMessage message = mail.getValue();
-        message.saveChanges();
-        return html(message);
+        for (MimeMessage message : mail.getAllValues()) {
+            message.saveChanges();
+        }
+        return mail.getAllValues();
     }
 
     private static String html(Part part) throws Exception {
@@ -225,7 +300,11 @@ class ApiIntegrationTests {
     }
 
     private static String linkToken(String html) {
-        String start = "href=\"https://web.test/restablecer#";
+        return linkToken(html, "restablecer");
+    }
+
+    private static String linkToken(String html, String page) {
+        String start = "href=\"https://web.test/" + page + "#";
         int from = html.indexOf(start) + start.length();
         return html.substring(from, html.indexOf('"', from));
     }

@@ -12,6 +12,8 @@ import com.cerrajeriaps.service.interfaces.GoogleService;
 import com.cerrajeriaps.service.interfaces.JwtService;
 import com.cerrajeriaps.service.interfaces.MailService;
 import com.cerrajeriaps.service.interfaces.UserService;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -96,13 +98,9 @@ public class UserServiceImpl implements UserService {
         }
 
         if (userRequest.getEmail() != null && !userRequest.getEmail().equals(user.getEmail())) {
-            if (userRequest.getEmail().isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El email es obligatorio");
-            }
-            if (userRepository.existsByEmail(userRequest.getEmail())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya existe un usuario con ese email");
-            }
+            checkNewEmail(userRequest.getEmail());
             user.setEmail(userRequest.getEmail());
+            user.setPendingEmail(null);
         }
 
         if (userRequest.getPassword() != null && !userRequest.getPassword().isBlank()) {
@@ -112,16 +110,94 @@ public class UserServiceImpl implements UserService {
         return userRepository.save(user);
     }
 
+    private void checkNewEmail(String email) {
+        if (email.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El email es obligatorio");
+        }
+        if (userRepository.existsByEmail(email)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya existe un usuario con ese email");
+        }
+    }
+
+    // Transactional: if a mail cannot be sent, nothing changes and it can be asked for again
     @Override
+    @Transactional
     public LoginResponse updateCurrentUser(UserRequest userRequest, String email) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found."));
-        if (!isBlank(userRequest.getPassword())) {
+        // With the email, whoever finds an open session could ask for a new password and keep the account
+        String newEmail = userRequest.getEmail();
+        if (newEmail != null || !isBlank(userRequest.getPassword())) {
             checkPassword(user, userRequest.getCurrentPassword());
         }
-        // The email is the token subject: changing it here would log the user out
         userRequest.setEmail(null);
         user = update(user, userRequest);
+        if (newEmail != null) {
+            requestEmailChange(user, newEmail);
+        }
         return newSession(user);
+    }
+
+    private void requestEmailChange(User user, String newEmail) {
+        if (newEmail.equals(user.getEmail())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ese ya es tu email");
+        }
+        checkNewEmail(newEmail);
+        user.setPendingEmail(newEmail);
+        userRepository.save(user);
+        mailService.sendEmailConfirmation(user);
+        mailService.sendEmailChangeNotice(user);
+    }
+
+    @Override
+    public void cancelPendingEmail(String email) {
+        User user = userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found."));
+        user.setPendingEmail(null);
+        userRepository.save(user);
+    }
+
+    @Override
+    public void confirmEmail(String token) {
+        JwtService.EmailChange change = readEmailChange(token, false);
+        User user = userRepository.findByPublicId(change.publicId())
+                .filter(found -> change.from().equals(found.getEmail()) && change.to().equals(found.getPendingEmail()))
+                .orElseThrow(UserServiceImpl::usedLink);
+        applyEmail(user, change.to());
+    }
+
+    @Override
+    public void cancelEmail(String token) {
+        JwtService.EmailChange change = readEmailChange(token, true);
+        User user = userRepository.findByPublicId(change.publicId()).orElseThrow(UserServiceImpl::usedLink);
+        if (change.to().equals(user.getPendingEmail())) {
+            user.setPendingEmail(null);
+            userRepository.save(user);
+        } else if (change.to().equals(user.getEmail())) {
+            applyEmail(user, change.from());
+        } else {
+            throw usedLink();
+        }
+    }
+
+    // Checked again: another user may have taken the email since the mail was sent
+    private void applyEmail(User user, String email) {
+        checkNewEmail(email);
+        user.setEmail(email);
+        user.setPendingEmail(null);
+        userRepository.save(user);
+    }
+
+    private JwtService.EmailChange readEmailChange(String token, boolean cancel) {
+        try {
+            return jwtService.readEmailChange(token, cancel);
+        } catch (ExpiredJwtException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El plazo de este enlace ya venció.");
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El enlace no es válido.");
+        }
+    }
+
+    private static ResponseStatusException usedLink() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Este enlace ya no sirve: el cambio se confirmó o se canceló.");
     }
 
     @Override

@@ -38,6 +38,12 @@ public class UserController {
         return ResponseEntity.ok(userService.updateCurrentUser(userRequest, principal.getName()));
     }
 
+    @DeleteMapping("/me/email")
+    public ResponseEntity<Void> cancelPendingEmail(Principal principal) {
+        userService.cancelPendingEmail(principal.getName());
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/me/google")
     public ResponseEntity<LoginResponse> updateCurrentUserGoogle(@Valid @RequestBody GoogleAccountRequest request, Principal principal) {
         return ResponseEntity.ok(userService.updateCurrentUserGoogle(request, principal.getName()));

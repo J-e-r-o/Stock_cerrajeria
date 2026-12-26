@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @Slf4j
@@ -54,21 +55,39 @@ public class MailServiceImpl implements MailService {
 
     @Override
     public void sendInvitation(User user) {
-        send("invitacion.html", user, Duration.ofHours(72), "72 horas");
+        sendPasswordLink("invitacion.html", user, Duration.ofHours(72), "72 horas");
+    }
+
+    @Override
+    public void sendEmailConfirmation(User user) {
+        send("confirmar-email.html", user, user.getPendingEmail(),
+                "/confirmar-email#" + jwtService.generateEmailChangeToken(user, false, Duration.ofHours(24)), "24 horas");
+    }
+
+    // Lasts longer than the confirmation: it also undoes a change that was already confirmed
+    @Override
+    public void sendEmailChangeNotice(User user) {
+        send("cancelar-email.html", user, user.getEmail(),
+                "/cancelar-email#" + jwtService.generateEmailChangeToken(user, true, Duration.ofDays(7)), "7 días");
     }
 
     @Async
     @Override
     public void sendPasswordReset(User user) {
-        send("recuperar.html", user, Duration.ofMinutes(30), "30 minutos");
+        sendPasswordLink("recuperar.html", user, Duration.ofMinutes(30), "30 minutos");
     }
 
-    private void send(String template, User user, Duration validity, String validityText) {
+    private void sendPasswordLink(String template, User user, Duration validity, String validityText) {
+        send(template, user, user.getEmail(),
+                "/restablecer#" + jwtService.generatePasswordLinkToken(user, validity), validityText);
+    }
+
+    /** The token of the path goes after the #, so it never reaches server logs. */
+    private void send(String template, User user, String to, String path, String validityText) {
         if (from.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "El envío de correos no está configurado");
         }
-        // After the #, so the token never reaches server logs
-        String link = publicUrl + "/restablecer#" + jwtService.generatePasswordLinkToken(user, validity);
+        String link = publicUrl + path;
         try {
             // First line of the template: "Asunto: ..."; the rest is the body
             String[] parts = read(template).split("\\R", 2);
@@ -77,6 +96,7 @@ public class MailServiceImpl implements MailService {
                     .replace("{{estilos}}", read("estilos.css"))
                     .replace("{{contenido}}", parts[1]);
             Map<String, String> values = Map.of("nombre", user.getName(), "email", user.getEmail(),
+                    "emailNuevo", Objects.requireNonNullElse(user.getPendingEmail(), ""),
                     "enlace", link, "vencimiento", validityText);
             for (Map.Entry<String, String> value : values.entrySet()) {
                 html = html.replace("{{" + value.getKey() + "}}", HtmlUtils.htmlEscape(value.getValue(), "UTF-8"));
@@ -85,7 +105,7 @@ public class MailServiceImpl implements MailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(from, "Cerrajería Punta Shopping");
-            helper.setTo(user.getEmail());
+            helper.setTo(to);
             helper.setSubject(subject);
             helper.setText(subject + "\n\n" + link, html);
             helper.addInline("logo", new ClassPathResource(FOLDER + "logo.png"));

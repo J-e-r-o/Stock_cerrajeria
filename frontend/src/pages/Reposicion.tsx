@@ -3,9 +3,11 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
+  FormControlLabel,
   Paper,
+  Skeleton,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -16,7 +18,10 @@ import {
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined'
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined'
 import { useQuery } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
 import { api } from '../api'
+import PageHeader from '../PageHeader'
+import TableSkeleton from '../TableSkeleton'
 
 type AlertaReposicion = {
   articuloId: number
@@ -43,7 +48,24 @@ type SugerenciaCompra = {
   diasFrecuenciaEstimada: number
 }
 
+type Columna = { label: string; align?: 'right'; detalle?: boolean; value: (item: SugerenciaCompra) => ReactNode }
+
+const COLUMNAS: Columna[] = [
+  { label: 'Código', value: (item) => item.sku },
+  { label: 'Artículo', value: (item) => item.nombre },
+  { label: 'Proveedor', value: (item) => item.proveedor },
+  { label: 'Quedan', align: 'right', value: (item) => item.stockActual },
+  { label: 'Comprar', align: 'right', value: (item) => <strong>{item.cantidadComprar}</strong> },
+  { label: 'Demora (días)', align: 'right', value: (item) => item.plazoEntregaDias },
+  { label: 'Demanda por día', align: 'right', detalle: true, value: (item) => item.demandaDiaria },
+  { label: 'Punto de reposición', align: 'right', detalle: true, value: (item) => item.puntoReposicion },
+  { label: 'Stock objetivo', align: 'right', detalle: true, value: (item) => item.stockObjetivo },
+  { label: 'Frecuencia (días)', align: 'right', detalle: true, value: (item) => item.diasFrecuenciaEstimada },
+]
+
 export default function Reposicion() {
+  const [detalle, setDetalle] = useState(false)
+  const columnas = COLUMNAS.filter((columna) => detalle || !columna.detalle)
   const alertas = useQuery({
     queryKey: ['reposicion'],
     queryFn: () => api<AlertaReposicion[]>('/api/v1/reposicion'),
@@ -71,116 +93,102 @@ export default function Reposicion() {
     URL.revokeObjectURL(url)
   }
 
-  if (alertas.isLoading || sugerencias.isLoading) {
-    return <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>
-  }
-  if (alertas.isError || !alertas.data || sugerencias.isError || !sugerencias.data) {
+  if (alertas.isError || sugerencias.isError) {
     return <Alert severity="error">No se pudieron cargar las alarmas de reposición.</Alert>
   }
 
-  const sinStock = alertas.data.filter((item) => item.tipo === 'SIN_STOCK').length
-  const stockBajo = alertas.data.filter((item) => item.tipo === 'STOCK_BAJO').length
+  const sinStock = alertas.data?.filter((item) => item.tipo === 'SIN_STOCK').length
+  const stockBajo = alertas.data?.filter((item) => item.tipo === 'STOCK_BAJO').length
 
   return (
     <>
-      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Typography variant="h4" component="h1">Reposición / compras</Typography>
-        <Button variant="outlined" onClick={descargarCsv} disabled={!alertas.data.length}>
-          Descargar CSV
-        </Button>
-      </Stack>
+      <PageHeader
+        action={<Button variant="outlined" onClick={descargarCsv} disabled={!alertas.data?.length}>Descargar planilla</Button>}
+      />
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 3 }}>
         <Paper variant="outlined" sx={{ p: 2, flex: 1 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <WarningAmberOutlined color="error" />
-            <Box><Typography variant="body2" color="text.secondary">Sin stock</Typography><Typography variant="h5">{sinStock}</Typography></Box>
+            <Box><Typography variant="body2" color="textSecondary">Sin stock</Typography><Typography variant="h5">{sinStock ?? <Skeleton />}</Typography></Box>
           </Stack>
         </Paper>
         <Paper variant="outlined" sx={{ p: 2, flex: 1 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <ShoppingCartOutlined color="warning" />
-            <Box><Typography variant="body2" color="text.secondary">Stock bajo</Typography><Typography variant="h5">{stockBajo}</Typography></Box>
+            <Box><Typography variant="body2" color="textSecondary">Stock bajo</Typography><Typography variant="h5">{stockBajo ?? <Skeleton />}</Typography></Box>
           </Stack>
         </Paper>
       </Stack>
 
+      <Typography variant="h5" component="h2" sx={{ mb: 2 }}>Se están terminando</Typography>
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
         <Table>
           <TableHead>
             <TableRow>
               <TableCell>Estado</TableCell>
-              <TableCell>SKU</TableCell>
+              <TableCell>Código</TableCell>
               <TableCell>Artículo</TableCell>
               <TableCell>Marca</TableCell>
-              <TableCell align="right">Stock</TableCell>
-              <TableCell align="right">Stock mínimo</TableCell>
-              <TableCell align="right">Cantidad sugerida</TableCell>
+              <TableCell align="right">Quedan</TableCell>
+              <TableCell align="right">Mínimo</TableCell>
+              <TableCell align="right">Faltan</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {alertas.data.map((item) => (
+            {!alertas.data ? <TableSkeleton columns={7} height={24} /> : alertas.data.map((item) => (
               <TableRow key={item.articuloId}>
-                <TableCell>
+                <TableCell data-label="Estado">
                   <Chip
                     size="small"
                     label={item.tipo === 'SIN_STOCK' ? 'Sin stock' : 'Stock bajo'}
                     color={item.tipo === 'SIN_STOCK' ? 'error' : 'warning'}
                   />
                 </TableCell>
-                <TableCell>{item.sku}</TableCell>
-                <TableCell>{item.nombre}</TableCell>
-                <TableCell>{item.marca ?? '-'}</TableCell>
-                <TableCell align="right">{item.stock}</TableCell>
-                <TableCell align="right">{item.stockMinimo}</TableCell>
-                <TableCell align="right">{item.cantidadSugerida}</TableCell>
+                <TableCell data-label="Código">{item.sku}</TableCell>
+                <TableCell data-label="Artículo">{item.nombre}</TableCell>
+                <TableCell data-label="Marca">{item.marca ?? '-'}</TableCell>
+                <TableCell data-label="Quedan" align="right">{item.stock}</TableCell>
+                <TableCell data-label="Mínimo" align="right">{item.stockMinimo}</TableCell>
+                <TableCell data-label="Faltan" align="right">{item.cantidadSugerida}</TableCell>
               </TableRow>
             ))}
-            {!alertas.data.length && (
+            {alertas.data?.length === 0 && (
               <TableRow><TableCell colSpan={7} align="center">No hay artículos sin stock ni con stock bajo.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
       </Paper>
 
-      <Typography variant="h5" component="h2" sx={{ mt: 4, mb: 2 }}>Próxima compra</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Estimativo basado en ventas de los últimos 90 días. Punto de reposición y stock objetivo usan:
-        demanda diaria × plazo de entrega + stock mínimo.
-      </Typography>
+      <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1, justifyContent: 'space-between', alignItems: { sm: 'center' }, mt: 4, mb: 2 }}>
+        <Typography variant="h5" component="h2">Qué conviene comprar</Typography>
+        <FormControlLabel
+          control={<Switch checked={detalle} onChange={(event) => setDetalle(event.target.checked)} />}
+          label="Ver cómo se calcula"
+        />
+      </Stack>
+      {detalle && (
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
+          Se estima con las ventas de los últimos 90 días. Punto de reposición y stock objetivo: demanda diaria × plazo de entrega + stock mínimo.
+        </Typography>
+      )}
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>SKU</TableCell>
-              <TableCell>Artículo</TableCell>
-              <TableCell>Proveedor</TableCell>
-              <TableCell align="right">Demanda/día</TableCell>
-              <TableCell align="right">Plazo</TableCell>
-              <TableCell align="right">Punto reposición</TableCell>
-              <TableCell align="right">Stock objetivo</TableCell>
-              <TableCell align="right">Stock actual</TableCell>
-              <TableCell align="right">Comprar</TableCell>
-              <TableCell align="right">Frecuencia aprox. (días)</TableCell>
+              {columnas.map(({ label, align }) => <TableCell key={label} align={align}>{label}</TableCell>)}
             </TableRow>
           </TableHead>
           <TableBody>
-            {sugerencias.data.map((item) => (
+            {!sugerencias.data ? <TableSkeleton columns={columnas.length} height={23} /> : sugerencias.data.map((item) => (
               <TableRow key={item.articuloId}>
-                <TableCell>{item.sku}</TableCell>
-                <TableCell>{item.nombre}</TableCell>
-                <TableCell>{item.proveedor}</TableCell>
-                <TableCell align="right">{item.demandaDiaria}</TableCell>
-                <TableCell align="right">{item.plazoEntregaDias}</TableCell>
-                <TableCell align="right">{item.puntoReposicion}</TableCell>
-                <TableCell align="right">{item.stockObjetivo}</TableCell>
-                <TableCell align="right">{item.stockActual}</TableCell>
-                <TableCell align="right">{item.cantidadComprar}</TableCell>
-                <TableCell align="right">{item.diasFrecuenciaEstimada}</TableCell>
+                {columnas.map(({ label, align, value }) => (
+                  <TableCell key={label} data-label={label} align={align}>{value(item)}</TableCell>
+                ))}
               </TableRow>
             ))}
-            {!sugerencias.data.length && (
-              <TableRow><TableCell colSpan={10} align="center">No hay artículos que hayan alcanzado su punto de reposición con datos suficientes.</TableCell></TableRow>
+            {sugerencias.data?.length === 0 && (
+              <TableRow><TableCell colSpan={columnas.length} align="center">Por ahora no hace falta comprar nada, o todavía no hay ventas suficientes para calcularlo.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>

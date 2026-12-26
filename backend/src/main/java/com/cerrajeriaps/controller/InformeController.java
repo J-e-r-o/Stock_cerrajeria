@@ -19,12 +19,15 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.*;
 
 @RestController
 @RequestMapping("/api/v1/informes")
 public class InformeController {
+    // The shop's day, whatever the time zone of the server
+    private static final ZoneId URUGUAY = ZoneId.of("America/Montevideo");
+
     private final MovimientoRepository movimientoRepository;
     private final MovimientoLineaRepository movimientoLineaRepository;
     private final ArticuloCategoriaRepository articuloCategoriaRepository;
@@ -45,12 +48,12 @@ public class InformeController {
     public InformesResponse find(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
-        LocalDate hastaReal = hasta == null ? LocalDate.now() : hasta;
+        LocalDate hastaReal = hasta == null ? LocalDate.now(URUGUAY) : hasta;
         LocalDate desdeReal = desde == null ? YearMonth.from(hastaReal).atDay(1) : desde;
-        OffsetDateTime desdeUtc = desdeReal.atStartOfDay().atOffset(ZoneOffset.UTC);
-        OffsetDateTime hastaUtc = hastaReal.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC);
+        OffsetDateTime inicio = desdeReal.atStartOfDay(URUGUAY).toOffsetDateTime();
+        OffsetDateTime fin = hastaReal.plusDays(1).atStartOfDay(URUGUAY).toOffsetDateTime();
 
-        List<Movimiento> movimientos = movimientoRepository.findByFechaBetween(desdeUtc, hastaUtc);
+        List<Movimiento> movimientos = movimientoRepository.findByFechaBetween(inicio, fin);
         Set<Long> ids = movimientos.stream().map(Movimiento::getId).collect(java.util.stream.Collectors.toSet());
         List<MovimientoLinea> lineas = movimientoLineaRepository.findAll().stream()
                 .filter(linea -> ids.contains(linea.getMovimiento().getId()))
