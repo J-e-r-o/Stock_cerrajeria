@@ -1,0 +1,164 @@
+package com.cerrajeriaps.service;
+
+import com.cerrajeriaps.entity.Articulo;
+import com.cerrajeriaps.entity.Configuracion;
+import com.cerrajeriaps.repository.ConfiguracionRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+@Service
+public class PriceFormulaService {
+    public static final String TARJETA_KEY = "precios.formula.tarjeta";
+    public static final String EFECTIVO_KEY = "precios.formula.efectivo";
+    public static final String TARJETA_DEFAULT = "precioCompra * 1.22 * 1.66 * 1.1";
+    public static final String EFECTIVO_DEFAULT = "precioCompra * 1.66";
+
+    private final ConfiguracionRepository repository;
+
+    public PriceFormulaService(ConfiguracionRepository repository) {
+        this.repository = repository;
+    }
+
+    public String formulaTarjeta() {
+        return repository.findById(TARJETA_KEY).map(Configuracion::getValor).orElse(TARJETA_DEFAULT);
+    }
+
+    public String formulaEfectivo() {
+        return repository.findById(EFECTIVO_KEY).map(Configuracion::getValor).orElse(EFECTIVO_DEFAULT);
+    }
+
+    public void save(String formulaTarjeta, String formulaEfectivo) {
+        evaluate(formulaTarjeta, BigDecimal.ONE);
+        evaluate(formulaEfectivo, BigDecimal.ONE);
+        saveValue(TARJETA_KEY, formulaTarjeta);
+        saveValue(EFECTIVO_KEY, formulaEfectivo);
+    }
+
+    private void saveValue(String key, String value) {
+        Configuracion configuracion = repository.findById(key).orElseGet(Configuracion::new);
+        configuracion.setClave(key);
+        configuracion.setValor(value.trim());
+        repository.save(configuracion);
+    }
+
+    /** Sets the purchase price. The sale prices follow the formulas, except the ones set by hand. */
+    public void changePurchasePrice(Articulo articulo, BigDecimal precioCompra) {
+        BigDecimal anterior = articulo.getUltimoPrecioCompra();
+        String tarjeta = formulaTarjeta();
+        String efectivo = formulaEfectivo();
+        if (followsFormula(tarjeta, anterior, articulo.getPrecioVentaTarjeta())) {
+            articulo.setPrecioVentaTarjeta(evaluate(tarjeta, precioCompra));
+        }
+        if (followsFormula(efectivo, anterior, articulo.getPrecioVentaEfectivo())) {
+            articulo.setPrecioVentaEfectivo(evaluate(efectivo, precioCompra));
+        }
+        articulo.setUltimoPrecioCompra(precioCompra);
+    }
+
+    // One cent of margin: the browser calculates it too, and may round the other way
+    private boolean followsFormula(String formula, BigDecimal precioCompra, BigDecimal precioVenta) {
+        return precioVenta == null || (precioCompra != null
+                && evaluate(formula, precioCompra).subtract(precioVenta).abs().compareTo(new BigDecimal("0.01")) <= 0);
+    }
+
+    public BigDecimal evaluate(String formula, BigDecimal precioCompra) {
+        try {
+            Parser parser = new Parser(formula == null ? "" : formula, precioCompra);
+            BigDecimal value = parser.parse();
+            if (value.signum() < 0 || value.compareTo(BigDecimal.valueOf(1_000_000_000)) > 0) {
+                throw new IllegalArgumentException();
+            }
+            return value.setScale(2, RoundingMode.HALF_UP);
+        } catch (RuntimeException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fórmula de precios inválida");
+        }
+    }
+
+    private static class Parser {
+        private final String text;
+        private final BigDecimal compra;
+        private int position;
+
+        Parser(String text, BigDecimal compra) {
+            String normalized = text.toLowerCase().replaceAll("\\s+", "");
+            normalized = normalized.replace("preciocompra", "__purchase__").replace("compra", "__purchase__")
+                    .replace("__purchase__", "preciocompra");
+            this.text = normalized;
+            this.compra = compra;
+        }
+
+        BigDecimal parse() {
+            BigDecimal value = expression();
+            skipWhitespace();
+            if (position != text.length()) throw new IllegalArgumentException();
+            return value;
+        }
+
+        private BigDecimal expression() {
+            BigDecimal value = term();
+            while (true) {
+                skipWhitespace();
+                if (consume('+')) value = value.add(term());
+                else if (consume('-')) value = value.subtract(term());
+                else return value;
+            }
+        }
+
+        private BigDecimal term() {
+            BigDecimal value = factor();
+            while (true) {
+                skipWhitespace();
+                if (consume('*')) value = value.multiply(factor());
+                else if (consume('/')) {
+                    BigDecimal divisor = factor();
+                    if (divisor.signum() == 0) throw new IllegalArgumentException();
+                    value = value.divide(divisor, 12, RoundingMode.HALF_UP);
+                } else return value;
+            }
+        }
+
+        private BigDecimal factor() {
+            skipWhitespace();
+            if (consume('+')) return factor();
+            if (consume('-')) return factor().negate();
+            if (consume('(')) {
+                BigDecimal value = expression();
+                if (!consume(')')) throw new IllegalArgumentException();
+                return value;
+            }
+            if (text.startsWith("preciocompra", position)) {
+                position += "preciocompra".length();
+                return compra;
+            }
+            int start = position;
+            boolean dot = false;
+            while (position < text.length()) {
+                char character = text.charAt(position);
+                if (Character.isDigit(character)) position++;
+                else if (character == '.' && !dot) {
+                    dot = true;
+                    position++;
+                } else break;
+            }
+            if (start == position) throw new IllegalArgumentException();
+            return new BigDecimal(text.substring(start, position));
+        }
+
+        private void skipWhitespace() {
+            while (position < text.length() && Character.isWhitespace(text.charAt(position))) position++;
+        }
+
+        private boolean consume(char character) {
+            skipWhitespace();
+            if (position < text.length() && text.charAt(position) == character) {
+                position++;
+                return true;
+            }
+            return false;
+        }
+    }
+}

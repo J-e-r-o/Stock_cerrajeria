@@ -29,6 +29,7 @@ public class MovimientoServiceImpl implements MovimientoService {
     private final ProveedorRepository proveedorRepository;
     private final ArticuloProveedorRepository articuloProveedorRepository;
     private final StockRepository stockRepository;
+    private final PriceFormulaService priceFormulaService;
 
     public MovimientoServiceImpl(MovimientoRepository movimientoRepository,
                                  MovimientoLineaRepository lineaRepository,
@@ -37,7 +38,8 @@ public class MovimientoServiceImpl implements MovimientoService {
                                  ClienteRepository clienteRepository,
                                  ProveedorRepository proveedorRepository,
                                  ArticuloProveedorRepository articuloProveedorRepository,
-                                 StockRepository stockRepository) {
+                                 StockRepository stockRepository,
+                                 PriceFormulaService priceFormulaService) {
         this.movimientoRepository = movimientoRepository;
         this.lineaRepository = lineaRepository;
         this.articuloRepository = articuloRepository;
@@ -46,6 +48,7 @@ public class MovimientoServiceImpl implements MovimientoService {
         this.proveedorRepository = proveedorRepository;
         this.articuloProveedorRepository = articuloProveedorRepository;
         this.stockRepository = stockRepository;
+        this.priceFormulaService = priceFormulaService;
     }
 
     @Override
@@ -144,6 +147,9 @@ public class MovimientoServiceImpl implements MovimientoService {
 
         Set<Long> articulos = new HashSet<>();
         for (MovimientoLineaRequest linea : request.getLineas()) {
+            if (!ajuste && linea.getCantidad() < 1) {
+                throw badRequest("La cantidad tiene que ser mayor que 0");
+            }
             if (!articulos.add(linea.getArticuloId())) {
                 throw badRequest("No puede haber artículos repetidos en un movimiento");
             }
@@ -163,7 +169,7 @@ public class MovimientoServiceImpl implements MovimientoService {
             case "entrada" -> {
                 addStock(articulo, movimiento.getAlmacenDestino(), request.getCantidad());
                 if (request.getPrecioUnitario() != null) {
-                    articulo.setUltimoPrecioCompra(request.getPrecioUnitario());
+                    priceFormulaService.changePurchasePrice(articulo, request.getPrecioUnitario());
                     articuloRepository.save(articulo);
                 }
             }
@@ -190,7 +196,10 @@ public class MovimientoServiceImpl implements MovimientoService {
         int updated = stockRepository.subtractIfEnough(
                 articulo.getId(), almacen.getId(), cantidad);
         if (updated != 1) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock insuficiente");
+            int quedan = stockRepository.findById(new StockId(articulo.getId(), almacen.getId()))
+                    .map(Stock::getCantidad).orElse(0);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No alcanza el stock de "
+                    + articulo.getNombre() + " en " + almacen.getNombre() + ": quedan " + quedan);
         }
     }
 

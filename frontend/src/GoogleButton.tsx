@@ -23,5 +23,16 @@ export default function GoogleButton({ clientId, onCredential }: {
     })
   }, [clientId, onCredential])
 
-  return <Box ref={ref} sx={{ width: '100%', minHeight: 44 }} />
+  return (
+    <Box
+      ref={ref}
+      sx={[
+        // colorScheme: in dark mode the browser paints a white box behind Google's iframe
+        // Fixed height: for a moment Google shows its temporary button and the final one below it. Only y: the final one is wider than its space
+        { width: '100%', height: 44, overflowY: 'clip', colorScheme: 'light' },
+        // Google's own dark button puts the logo in a white square. Inverting the light one keeps the border, and the hue turn gives the logo its colors back
+        (theme) => theme.applyStyles('dark', { filter: 'invert(0.9) hue-rotate(180deg) brightness(1.25)' }),
+      ]}
+    />
+  )
 }

@@ -1,13 +1,11 @@
 package com.cerrajeriaps.controller;
 
-import com.cerrajeriaps.entity.Articulo;
-import com.cerrajeriaps.entity.Stock;
+import com.cerrajeriaps.dto.ProgramacionCierre;
+import com.cerrajeriaps.dto.response.CierreResponse;
 import com.cerrajeriaps.entity.StockMensual;
-import com.cerrajeriaps.entity.StockMensualId;
-import com.cerrajeriaps.repository.AlmacenRepository;
-import com.cerrajeriaps.repository.ArticuloRepository;
 import com.cerrajeriaps.repository.StockMensualRepository;
-import com.cerrajeriaps.repository.StockRepository;
+import com.cerrajeriaps.service.CierreMensualService;
+import jakarta.validation.Valid;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,18 +21,12 @@ import java.util.*;
 @RequestMapping("/api/v1/stock-mensual")
 public class StockMensualController {
     private final StockMensualRepository stockMensualRepository;
-    private final StockRepository stockRepository;
-    private final ArticuloRepository articuloRepository;
-    private final AlmacenRepository almacenRepository;
+    private final CierreMensualService cierreMensualService;
 
     public StockMensualController(StockMensualRepository stockMensualRepository,
-                                  StockRepository stockRepository,
-                                  ArticuloRepository articuloRepository,
-                                  AlmacenRepository almacenRepository) {
+                                  CierreMensualService cierreMensualService) {
         this.stockMensualRepository = stockMensualRepository;
-        this.stockRepository = stockRepository;
-        this.articuloRepository = articuloRepository;
-        this.almacenRepository = almacenRepository;
+        this.cierreMensualService = cierreMensualService;
     }
 
     @GetMapping
@@ -61,50 +53,41 @@ public class StockMensualController {
                 .toList();
     }
 
+    /** Months that have a closing, the latest first. */
+    @GetMapping("/cierres")
+    public List<CierreResponse> findCierres() {
+        return stockMensualRepository.findCierres();
+    }
+
+    @GetMapping("/programacion")
+    public ProgramacionCierre programacion() {
+        return cierreMensualService.programacion();
+    }
+
+    @PutMapping("/programacion")
+    @PreAuthorize("hasAuthority('USER')")
+    public ProgramacionCierre programar(@Valid @RequestBody ProgramacionCierre programacion) {
+        cierreMensualService.programar(programacion);
+        return programacion;
+    }
+
     @PostMapping("/cierre")
     @Transactional
     @PreAuthorize("hasAuthority('USER')")
     public List<InventarioFisicoResponse> cerrar(@RequestParam LocalDate periodo,
                                                  @RequestParam(defaultValue = "false") boolean sobrescribir) {
         LocalDate normalized = normalize(periodo);
-        boolean existeCierre = !stockMensualRepository.findById_Periodo(normalized).isEmpty();
-        if (existeCierre && !sobrescribir) {
+        // It saves today's stock: on another month it would replace the real numbers
+        if (!YearMonth.from(periodo).equals(YearMonth.now(CierreMensualService.URUGUAY))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Solo se puede cerrar el mes actual");
+        }
+        YearMonth mes = YearMonth.from(periodo);
+        if (cierreMensualService.existe(mes) && !sobrescribir) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Ya existe un cierre para este período");
         }
-        List<Stock> stockActual = stockRepository.findAll();
-        Map<String, Integer> cantidades = new HashMap<>();
-        for (Stock stock : stockActual) {
-            cantidades.put(stock.getId().getArticuloId() + ":" + stock.getId().getAlmacenId(),
-                    stock.getCantidad());
-        }
-
-        List<StockMensual> existentes = stockMensualRepository.findById_Periodo(normalized);
-        Map<String, StockMensual> porClave = new HashMap<>();
-        for (StockMensual item : existentes) {
-            porClave.put(item.getId().getArticuloId() + ":" + item.getId().getAlmacenId(), item);
-        }
-
-        List<StockMensual> snapshots = new ArrayList<>();
-        for (var articulo : articuloRepository.findAll()) {
-            for (var almacen : almacenRepository.findAll()) {
-                String clave = articulo.getId() + ":" + almacen.getId();
-                int cantidad = cantidades.getOrDefault(clave, 0);
-                BigDecimal valor = articulo.getUltimoPrecioCompra() == null
-                        ? BigDecimal.ZERO
-                        : articulo.getUltimoPrecioCompra().multiply(BigDecimal.valueOf(cantidad));
-
-                StockMensual item = porClave.getOrDefault(clave, new StockMensual());
-                item.setId(new StockMensualId(normalized, articulo.getId(), almacen.getId()));
-                item.setArticulo(articulo);
-                item.setAlmacen(almacen);
-                item.setCantidad(cantidad);
-                item.setValor(valor);
-                snapshots.add(item);
-            }
-        }
-        stockMensualRepository.saveAll(snapshots);
+        cierreMensualService.cerrar(mes);
 
         return find(normalized, null);
     }

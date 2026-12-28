@@ -1,5 +1,6 @@
 package com.cerrajeriaps.controller;
 
+import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.entity.ArticuloCategoria;
 import com.cerrajeriaps.entity.Movimiento;
 import com.cerrajeriaps.entity.MovimientoLinea;
@@ -19,12 +20,15 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.*;
 
 @RestController
 @RequestMapping("/api/v1/informes")
 public class InformeController {
+    // The shop's day, whatever the time zone of the server
+    private static final ZoneId URUGUAY = ZoneId.of("America/Montevideo");
+
     private final MovimientoRepository movimientoRepository;
     private final MovimientoLineaRepository movimientoLineaRepository;
     private final ArticuloCategoriaRepository articuloCategoriaRepository;
@@ -45,12 +49,12 @@ public class InformeController {
     public InformesResponse find(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
-        LocalDate hastaReal = hasta == null ? LocalDate.now() : hasta;
+        LocalDate hastaReal = hasta == null ? LocalDate.now(URUGUAY) : hasta;
         LocalDate desdeReal = desde == null ? YearMonth.from(hastaReal).atDay(1) : desde;
-        OffsetDateTime desdeUtc = desdeReal.atStartOfDay().atOffset(ZoneOffset.UTC);
-        OffsetDateTime hastaUtc = hastaReal.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC);
+        OffsetDateTime inicio = desdeReal.atStartOfDay(URUGUAY).toOffsetDateTime();
+        OffsetDateTime fin = hastaReal.plusDays(1).atStartOfDay(URUGUAY).toOffsetDateTime();
 
-        List<Movimiento> movimientos = movimientoRepository.findByFechaBetween(desdeUtc, hastaUtc);
+        List<Movimiento> movimientos = movimientoRepository.findByFechaBetween(inicio, fin);
         Set<Long> ids = movimientos.stream().map(Movimiento::getId).collect(java.util.stream.Collectors.toSet());
         List<MovimientoLinea> lineas = movimientoLineaRepository.findAll().stream()
                 .filter(linea -> ids.contains(linea.getMovimiento().getId()))
@@ -70,11 +74,11 @@ public class InformeController {
                 List<ArticuloCategoria> categorias = categoriasPorArticulo.getOrDefault(
                         linea.getArticulo().getId(), List.of());
                 if (categorias.isEmpty()) {
-                    sumar(ventasPorCategoria, "Sin categoría", linea, linea.getArticulo().getPrecioVenta());
+                    sumar(ventasPorCategoria, "Sin categoría", linea, precioVenta(linea.getArticulo()));
                 } else {
                     for (ArticuloCategoria relacion : categorias) {
                         sumar(ventasPorCategoria, relacion.getCategoria().getNombre(), linea,
-                                linea.getArticulo().getPrecioVenta());
+                                precioVenta(linea.getArticulo()));
                     }
                 }
             }
@@ -142,7 +146,12 @@ public class InformeController {
                 && "entrada".equals(linea.getMovimiento().getTipo())) {
             return linea.getArticulo().getUltimoPrecioCompra();
         }
-        return fallbackPrecioOrZero(linea.getArticulo().getPrecioVenta());
+        return fallbackPrecioOrZero(precioVenta(linea.getArticulo()));
+    }
+
+    // Sales saved without a price: the cash price of the article, as precioVenta is no longer filled in
+    private BigDecimal precioVenta(Articulo articulo) {
+        return articulo.getPrecioVenta() != null ? articulo.getPrecioVenta() : articulo.getPrecioVentaEfectivo();
     }
 
     private BigDecimal fallbackPrecioOrZero(BigDecimal precio) {

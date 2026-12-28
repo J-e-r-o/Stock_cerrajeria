@@ -1,6 +1,4 @@
-import Visibility from '@mui/icons-material/Visibility'
-import VisibilityOff from '@mui/icons-material/VisibilityOff'
-import { Alert, Button, Divider, IconButton, InputAdornment, Link, TextField } from '@mui/material'
+import { Alert, Box, Button, Collapse, Divider, Link, Stack, TextField } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link as RouterLink, Navigate, useLocation, useNavigate } from 'react-router'
@@ -8,29 +6,40 @@ import { api } from '../api'
 import AuthCard from '../AuthCard'
 import { getSession, login, saveSession, type Session } from '../auth'
 import GoogleButton from '../GoogleButton'
+import PasswordToggle from '../PasswordToggle'
 import { useGoogle } from '../useGoogle'
+import { useSetup } from '../useSetup'
+
+// The dashboard shows the full screen logo while it loads
+const ENTERING = { entering: true }
 
 export default function Login() {
   const navigate = useNavigate()
-  const passwordChanged = useLocation().state?.passwordChanged
+  const { state, search } = useLocation()
+  const { passwordChanged, accountCreated } = state ?? {}
+  const needsSetup = useSetup()
   const [showPassword, setShowPassword] = useState(false)
   const mutation = useMutation({
     mutationFn: ({ email, password }: { email: string; password: string }) => login(email, password),
     onMutate: () => { google.reset() },
-    onSuccess: () => navigate('/', { replace: true }),
+    onSuccess: () => navigate('/', { replace: true, state: ENTERING }),
   })
   const clientId = useGoogle()
+  // Coming back from /olvide it is already there, and appears together with the card
+  const [late] = useState(!clientId)
   const google = useMutation({
     mutationFn: (credential: string) => api<Session>('/api/v1/auth/google', { method: 'POST', body: JSON.stringify({ credential }) }),
     onMutate: () => { mutation.reset() },
     onSuccess: ({ token, name, email, google }) => {
       saveSession({ token, name, email, google })
-      navigate('/', { replace: true })
+      navigate('/', { replace: true, state: ENTERING })
     },
   })
   const error = mutation.error ?? google.error
 
-  if (getSession()) return <Navigate to="/" replace />
+  if (getSession()) return <Navigate to="/" replace state={ENTERING} />
+
+  if (needsSetup) return <Navigate to="/configurar" replace />
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -40,7 +49,9 @@ export default function Login() {
 
   return (
     <AuthCard title="Ingresar" onSubmit={handleSubmit}>
+      {search === '?vencida' && !error && <Alert severity="info">Tu sesión venció. Ingresá de nuevo para seguir.</Alert>}
       {passwordChanged && !error && <Alert severity="success">Contraseña guardada. Ya podés ingresar.</Alert>}
+      {accountCreated && !error && <Alert severity="success">Email confirmado. Ya podés ingresar.</Alert>}
       {error && <Alert severity="error">{error.message}</Alert>}
 
       <TextField
@@ -63,30 +74,25 @@ export default function Login() {
         fullWidth
         slotProps={{
           input: {
-            endAdornment: (
-              <InputAdornment position="end">
-                <IconButton
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                  edge="end"
-                >
-                  {showPassword ? <VisibilityOff /> : <Visibility />}
-                </IconButton>
-              </InputAdornment>
-            ),
+            endAdornment: <PasswordToggle show={showPassword} onToggle={() => setShowPassword((v) => !v)} />,
           },
         }}
       />
       <Button type="submit" variant="contained" size="large" loading={mutation.isPending} fullWidth>
         Ingresar
       </Button>
-      <Link component={RouterLink} to="/olvide" variant="body2" sx={{ textAlign: 'center' }}>¿Olvidaste tu contraseña?</Link>
-      {clientId && (
-        <>
-          <Divider>o</Divider>
-          <GoogleButton clientId={clientId} onCredential={google.mutate} />
-        </>
-      )}
+      <Box sx={{ textAlign: 'center' }}>
+        <Link component={RouterLink} to="/olvide" variant="body2">¿Olvidaste tu contraseña?</Link>
+        {/* Google arrives late: the card grows smoothly instead of jumping */}
+        <Collapse in={!!clientId} sx={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none !important' } }}>
+          {clientId && (
+            <Stack spacing={3} sx={{ pt: 3, ...(late && { animation: 'aparecer 300ms ease-out 150ms backwards' }) }}>
+              <Divider>o</Divider>
+              <GoogleButton clientId={clientId} onCredential={google.mutate} />
+            </Stack>
+          )}
+        </Collapse>
+      </Box>
     </AuthCard>
   )
 }

@@ -1,8 +1,7 @@
+import ArrowBack from '@mui/icons-material/ArrowBack'
 import {
-  Alert,
   Box,
   Button,
-  CircularProgress,
   LinearProgress,
   Paper,
   Stack,
@@ -11,12 +10,16 @@ import {
   TableCell,
   TableHead,
   TableRow,
-  TextField,
   Typography,
 } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
+import LoadError from '../LoadError'
+import PageHeader from '../PageHeader'
+import BarsSkeleton from '../BarsSkeleton'
+import TableSkeleton from '../TableSkeleton'
+import { fecha, hoy, pesos, TIPOS } from '../format'
 
 type CategoriaValor = { categoria: string; cantidad: number; valor: number }
 type CategoriaCantidad = { categoria: string; cantidad: number }
@@ -27,15 +30,14 @@ type Informes = {
   entradasYSalidas: MovimientoValor[]
 }
 
-const today = new Date()
-const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`
-
-export default function Informes() {
-  const [desde, setDesde] = useState(currentMonth)
-  const [hasta, setHasta] = useState(today.toISOString().slice(0, 10))
+/** Report of the dates in the URL, that the Panel asks for */
+export default function Informe() {
+  const [params] = useSearchParams()
+  const hasta = params.get('hasta') || hoy()
+  const desde = params.get('desde') || `${hasta.slice(0, 7)}-01`
   const informes = useQuery({
     queryKey: ['informes', desde, hasta],
-    queryFn: () => api<Informes>(`/api/v1/informes?desde=${desde}&hasta=${hasta}`),
+    queryFn: () => api<Informes>(`/api/v1/informes?${new URLSearchParams({ desde, hasta })}`),
   })
 
   function descargarCsv() {
@@ -44,7 +46,7 @@ export default function Informes() {
       ['Sección', 'Nombre', 'Cantidad', 'Valor'],
       ...informes.data.ventasPorCategoria.map((item) => ['Ventas por categoría', item.categoria, item.cantidad, item.valor]),
       ...informes.data.distribucionStockPorCategoria.map((item) => ['Distribución de stock', item.categoria, item.cantidad, '']),
-      ...informes.data.entradasYSalidas.map((item) => ['Entradas y salidas', item.tipo, item.cantidad, item.valor]),
+      ...informes.data.entradasYSalidas.map((item) => ['Entradas y salidas', TIPOS[item.tipo] ?? item.tipo, item.cantidad, item.valor]),
     ]
     const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -55,68 +57,70 @@ export default function Informes() {
     URL.revokeObjectURL(url)
   }
 
-  if (informes.isLoading) return <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>
-  if (informes.isError || !informes.data) return <Alert severity="error">No se pudieron cargar los informes.</Alert>
-
   const data = informes.data
-  const maxStock = Math.max(...data.distribucionStockPorCategoria.map((item) => item.cantidad), 1)
+  const maxStock = Math.max(...(data?.distribucionStockPorCategoria.map((item) => item.cantidad) ?? []), 1)
 
   return (
     <>
-      <Typography variant="h4" component="h1" sx={{ mb: 3 }}>Informes</Typography>
-      <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: 'center' }}>
-          <TextField label="Desde" type="date" value={desde} onChange={(event) => setDesde(event.target.value)} />
-          <TextField label="Hasta" type="date" value={hasta} onChange={(event) => setHasta(event.target.value)} />
-          <Button variant="outlined" onClick={descargarCsv}>Descargar CSV</Button>
-          <Button variant="outlined" onClick={() => window.print()}>Imprimir / PDF</Button>
-        </Stack>
-      </Paper>
-
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-        <Paper variant="outlined" sx={{ p: 2, flex: 1 }}>
-          <Typography variant="h6" sx={{ mb: 2 }}>Ventas por categoría</Typography>
-          <Table size="small">
-            <TableHead><TableRow><TableCell>Categoría</TableCell><TableCell align="right">Cantidad</TableCell><TableCell align="right">Valor</TableCell></TableRow></TableHead>
-            <TableBody>
-              {data.ventasPorCategoria.map((item) => (
-                <TableRow key={item.categoria}>
-                  <TableCell>{item.categoria}</TableCell><TableCell align="right">{item.cantidad}</TableCell><TableCell align="right">{item.valor}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Paper>
-
-        <Paper variant="outlined" sx={{ p: 2, flex: 1 }}>
-          <Typography variant="h6" sx={{ mb: 2 }}>Distribución de stock por categoría</Typography>
-          <Stack spacing={2}>
-            {data.distribucionStockPorCategoria.map((item) => (
-              <Box key={item.categoria}>
-                <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                  <Typography variant="body2">{item.categoria}</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{item.cantidad}</Typography>
-                </Stack>
-                <LinearProgress variant="determinate" value={item.cantidad / maxStock * 100} sx={{ mt: 0.5 }} />
-              </Box>
-            ))}
-          </Stack>
-        </Paper>
+      <PageHeader title="Informe" action={<Button component={Link} to="/" startIcon={<ArrowBack />}>Volver</Button>} />
+      <Typography sx={{ mb: 2 }}>Del <strong>{fecha(desde)}</strong> al <strong>{fecha(hasta)}</strong></Typography>
+      <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center', mb: 2, displayPrint: 'none' }}>
+        <Button variant="outlined" onClick={descargarCsv} disabled={!data}>Descargar planilla</Button>
+        <Button variant="outlined" onClick={() => window.print()} disabled={!data}>Imprimir</Button>
       </Stack>
 
-      <Paper variant="outlined" sx={{ p: 2, mt: 2 }}>
-        <Typography variant="h6" sx={{ mb: 2 }}>Entradas y salidas por precio</Typography>
-        <Table size="small">
-          <TableHead><TableRow><TableCell>Tipo</TableCell><TableCell align="right">Cantidad</TableCell><TableCell align="right">Valor</TableCell></TableRow></TableHead>
-          <TableBody>
-            {data.entradasYSalidas.map((item) => (
-              <TableRow key={item.tipo}>
-                <TableCell>{item.tipo}</TableCell><TableCell align="right">{item.cantidad}</TableCell><TableCell align="right">{item.valor}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Paper>
+      {informes.isError ? <LoadError queries={[informes]}>No se pudo generar el informe.</LoadError> : (
+        <>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+            <Paper variant="outlined" sx={{ p: 2, flex: 1 }}>
+              <Typography variant="h6" sx={{ mb: 2 }}>Ventas por categoría</Typography>
+              <Table size="small">
+                <TableHead><TableRow><TableCell>Categoría</TableCell><TableCell align="right">Cantidad</TableCell><TableCell align="right">Valor</TableCell></TableRow></TableHead>
+                <TableBody>
+                  {!data ? <TableSkeleton columns={3} rows={3} /> : data.ventasPorCategoria.map((item) => (
+                    <TableRow key={item.categoria}>
+                      <TableCell>{item.categoria}</TableCell><TableCell align="right">{item.cantidad}</TableCell><TableCell align="right">{pesos(item.valor)}</TableCell>
+                    </TableRow>
+                  ))}
+                  {data?.ventasPorCategoria.length === 0 && (
+                    <TableRow><TableCell colSpan={3} align="center">No hay ventas en este período.</TableCell></TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2, flex: 1 }}>
+              <Typography variant="h6" sx={{ mb: 2 }}>Distribución de stock por categoría</Typography>
+              <Stack spacing={2}>
+                {!data ? <BarsSkeleton /> : data.distribucionStockPorCategoria.map((item) => (
+                  <Box key={item.categoria}>
+                    <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                      <Typography variant="body2">{item.categoria}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{item.cantidad}</Typography>
+                    </Stack>
+                    <LinearProgress variant="determinate" value={item.cantidad / maxStock * 100} sx={{ mt: 0.5 }} />
+                  </Box>
+                ))}
+                {data?.distribucionStockPorCategoria.length === 0 && <Typography color="textSecondary">No hay stock cargado.</Typography>}
+              </Stack>
+            </Paper>
+          </Stack>
+
+          <Paper variant="outlined" sx={{ p: 2, mt: 2 }}>
+            <Typography variant="h6" sx={{ mb: 2 }}>Entradas y salidas por precio</Typography>
+            <Table size="small">
+              <TableHead><TableRow><TableCell>Tipo</TableCell><TableCell align="right">Cantidad</TableCell><TableCell align="right">Valor</TableCell></TableRow></TableHead>
+              <TableBody>
+                {!data ? <TableSkeleton columns={3} rows={2} /> : data.entradasYSalidas.map((item) => (
+                  <TableRow key={item.tipo}>
+                    <TableCell>{TIPOS[item.tipo] ?? item.tipo}</TableCell><TableCell align="right">{item.cantidad}</TableCell><TableCell align="right">{pesos(item.valor)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Paper>
+        </>
+      )}
     </>
   )
 }

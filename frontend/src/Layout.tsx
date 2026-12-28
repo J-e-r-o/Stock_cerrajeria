@@ -15,17 +15,19 @@ import {
   Typography,
 } from '@mui/material'
 import { useState } from 'react'
-import { Navigate, NavLink, Outlet, useNavigate } from 'react-router'
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import logo from './assets/logo-car.png'
 import { getSession, logout } from './auth'
 import { sections } from './sections'
-import { brand } from './theme'
+import { brand, navySurface } from './theme'
+import ToastHost from './ToastHost'
 import { useStockUpdates } from './useStockUpdates'
 
 const WIDTH = 260
 
 export default function Layout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const [session, setSession] = useState(getSession)
   useStockUpdates(session?.token)
@@ -38,7 +40,7 @@ export default function Layout() {
   }
 
   const menu = (
-    <Stack sx={{ height: '100%', bgcolor: 'primary.main', color: '#fff' }}>
+    <Stack sx={{ height: '100%' }}>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', px: 2.5, py: 3 }}>
         <Box component="img" src={logo} alt="" sx={{ width: 64, height: 26, objectFit: 'cover' }} />
         <Box>
@@ -57,7 +59,8 @@ export default function Layout() {
             key={path}
             component={NavLink}
             to={path}
-            end
+            // Panel is the start of every other path
+            end={path === '/'}
             onClick={() => setOpen(false)}
             sx={{
               borderLeft: '4px solid transparent',
@@ -99,7 +102,7 @@ export default function Layout() {
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100dvh' }}>
-      <AppBar position="fixed" elevation={0} sx={{ display: { md: 'none' } }}>
+      <AppBar position="fixed" elevation={0} sx={[{ displayPrint: 'none' }, navySurface]}>
         <Toolbar>
           <IconButton edge="start" color="inherit" onClick={() => setOpen(true)} aria-label="Abrir menú">
             <Menu />
@@ -114,23 +117,22 @@ export default function Layout() {
         variant="temporary"
         open={open}
         onClose={() => setOpen(false)}
-        sx={{ display: { md: 'none' } }}
-        slotProps={{ paper: { sx: { width: WIDTH, border: 0 } } }}
+        // MUI's default covers most of the way in 100 ms: the menu seems to just appear
+        transitionDuration={{ enter: 400, exit: 250 }}
+        slotProps={{
+          paper: { sx: [{ width: WIDTH, border: 0, '--barra': 'rgba(255,255,255,0.5)', '--barra-hover': '#fff' }, navySurface] },
+          transition: { easing: { enter: 'cubic-bezier(0.4, 0, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 1, 1)' } },
+        }}
       >
         {menu}
       </Drawer>
-      <Drawer
-        variant="permanent"
-        sx={{ display: { xs: 'none', md: 'block' }, width: WIDTH, flexShrink: 0 }}
-        slotProps={{ paper: { sx: { width: WIDTH, border: 0 } } }}
-      >
-        {menu}
-      </Drawer>
-
       <Box component="main" sx={{ flex: 1, minWidth: 0, p: { xs: 2, md: 4 } }}>
-        <Toolbar sx={{ display: { md: 'none' } }} />
-        <Outlet context={setSession} />
+        <Toolbar sx={{ displayPrint: 'none' }} />
+        <Box key={pathname} sx={{ animation: 'aparecer 160ms ease-out' }}>
+          <Outlet context={setSession} />
+        </Box>
       </Box>
+      <ToastHost />
     </Box>
   )
 }

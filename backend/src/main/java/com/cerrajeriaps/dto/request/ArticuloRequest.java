@@ -23,9 +23,14 @@ public class ArticuloRequest {
     @Size(max = 255)
     private String marca;
     private String descripcion;
+    @Size(max = 2048)
     private String imagenUrl;
     @PositiveOrZero
     private BigDecimal precioVenta;
+    @PositiveOrZero
+    private BigDecimal precioVentaTarjeta;
+    @PositiveOrZero
+    private BigDecimal precioVentaEfectivo;
     @PositiveOrZero
     private BigDecimal ultimoPrecioCompra;
     @NotNull
@@ -37,4 +42,5 @@ public class ArticuloRequest {
     private Long almacenInicialId;
     private Integer stockInicial;
     private List<Long> proveedorIds;
+    private List<Long> categoriaIds;
 }
