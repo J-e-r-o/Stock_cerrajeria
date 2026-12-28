@@ -43,7 +43,7 @@ docker compose up -d --build app        # en prod: app-prod
 |---|---|---|
 | `web` | http://localhost:3000 (`WEB_PORT`) | Frontend: `frontend/dist/` servido con [`serve`](https://github.com/vercel/serve) |
 | `app` | http://localhost:8080 (`SERVER_PORT`) | API Spring Boot |
-| `db` | `localhost:5432` | PostgreSQL 19 |
+| `db` | `localhost:5432` (`DB_PORT`) | PostgreSQL 19 |
 
 Con el perfil `prod`, `ADMIN_*` no se usa: mientras no haya usuarios, el primero se crea desde un enlace que imprime el backend al arrancar. Ahí se cargan nombre, email y contraseña, y el usuario se crea recién al confirmar desde el enlace que llega a ese email. El enlace usa `WEB_URL` y cambia en cada arranque: `docker compose --profile prod logs app-prod | grep Enlace`.
 
