@@ -49,6 +49,7 @@ public class DashboardController {
         }
 
         List<ProductoStockResponse> resumenProductos = articulos.stream()
+                .filter(articulo -> !"inactivo".equals(articulo.getEstado()))
                 .map(articulo -> new ProductoStockResponse(
                         articulo.getId(),
                         articulo.getSku(),
@@ -70,13 +71,9 @@ public class DashboardController {
                         .thenComparing(ProductoStockResponse::nombre))
                 .toList();
 
-        long articulosActivos = articulos.stream()
-                .filter(articulo -> !"inactivo".equalsIgnoreCase(articulo.getEstado()))
-                .count();
-
         return new DashboardResponse(
                 valorStock,
-                articulosActivos,
+                resumenProductos.size(),
                 alertasStock.size(),
                 topProductos,
                 alertasStock);

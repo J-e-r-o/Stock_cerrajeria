@@ -54,6 +54,7 @@ public class ReposicionController {
         }
 
         return articuloRepository.findAll().stream()
+                .filter(articulo -> !"inactivo".equals(articulo.getEstado()))
                 .map(articulo -> crearAlerta(articulo, stockPorArticulo.getOrDefault(articulo.getId(), 0)))
                 .filter(java.util.Objects::nonNull)
                 .sorted(Comparator
@@ -82,6 +83,7 @@ public class ReposicionController {
         }
 
         return articuloRepository.findAll().stream()
+                .filter(articulo -> !"inactivo".equals(articulo.getEstado()))
                 .map(articulo -> crearSugerencia(articulo,
                         stockPorArticulo.getOrDefault(articulo.getId(), 0),
                         ventasPorArticulo.getOrDefault(articulo.getId(), 0),

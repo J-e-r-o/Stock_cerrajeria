@@ -3,14 +3,18 @@ package com.cerrajeriaps.service;
 import com.cerrajeriaps.dto.request.ArticuloRequest;
 import com.cerrajeriaps.dto.response.ArticuloResponse;
 import com.cerrajeriaps.entity.Articulo;
+import com.cerrajeriaps.entity.ArticuloCategoria;
+import com.cerrajeriaps.entity.ArticuloCategoriaId;
 import com.cerrajeriaps.entity.ArticuloProveedor;
 import com.cerrajeriaps.entity.ArticuloProveedorId;
 import com.cerrajeriaps.entity.Stock;
 import com.cerrajeriaps.entity.StockId;
 import com.cerrajeriaps.mapper.ArticuloMapper;
 import com.cerrajeriaps.repository.AlmacenRepository;
+import com.cerrajeriaps.repository.ArticuloCategoriaRepository;
 import com.cerrajeriaps.repository.ArticuloProveedorRepository;
 import com.cerrajeriaps.repository.ArticuloRepository;
+import com.cerrajeriaps.repository.CategoriaRepository;
 import com.cerrajeriaps.repository.ProveedorRepository;
 import com.cerrajeriaps.repository.StockRepository;
 import com.cerrajeriaps.service.interfaces.ArticuloService;
@@ -30,24 +34,33 @@ public class ArticuloServiceImpl implements ArticuloService {
     private final ProveedorRepository proveedorRepository;
     private final ArticuloProveedorRepository articuloProveedorRepository;
     private final StockRepository stockRepository;
+    private final PriceFormulaService priceFormulaService;
+    private final CategoriaRepository categoriaRepository;
+    private final ArticuloCategoriaRepository articuloCategoriaRepository;
 
     public ArticuloServiceImpl(ArticuloRepository repository, ArticuloMapper mapper,
                                AlmacenRepository almacenRepository,
                                ProveedorRepository proveedorRepository,
                                ArticuloProveedorRepository articuloProveedorRepository,
-                               StockRepository stockRepository) {
+                               StockRepository stockRepository,
+                               PriceFormulaService priceFormulaService,
+                               CategoriaRepository categoriaRepository,
+                               ArticuloCategoriaRepository articuloCategoriaRepository) {
         this.repository = repository;
         this.mapper = mapper;
         this.almacenRepository = almacenRepository;
         this.proveedorRepository = proveedorRepository;
         this.articuloProveedorRepository = articuloProveedorRepository;
         this.stockRepository = stockRepository;
+        this.priceFormulaService = priceFormulaService;
+        this.categoriaRepository = categoriaRepository;
+        this.articuloCategoriaRepository = articuloCategoriaRepository;
     }
 
     @Override
     public ArticuloResponse create(ArticuloRequest request) {
         if (repository.existsBySku(request.getSku())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un artículo con ese SKU");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un artículo con ese código");
         }
         if (request.getAlmacenInicialId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El almacén inicial es obligatorio");
@@ -63,6 +76,16 @@ public class ArticuloServiceImpl implements ArticuloService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El stock inicial no puede ser negativo");
         }
         Articulo entity = mapper.toEntity(request);
+        if (request.getUltimoPrecioCompra() != null) {
+            if (request.getPrecioVentaTarjeta() == null) {
+                entity.setPrecioVentaTarjeta(priceFormulaService.evaluate(
+                        priceFormulaService.formulaTarjeta(), request.getUltimoPrecioCompra()));
+            }
+            if (request.getPrecioVentaEfectivo() == null) {
+                entity.setPrecioVentaEfectivo(priceFormulaService.evaluate(
+                        priceFormulaService.formulaEfectivo(), request.getUltimoPrecioCompra()));
+            }
+        }
         entity = repository.save(entity);
 
         var almacen = almacenRepository.findById(request.getAlmacenInicialId())
@@ -83,6 +106,17 @@ public class ArticuloServiceImpl implements ArticuloService {
             relacion.setProveedor(proveedor);
             articuloProveedorRepository.save(relacion);
         }
+        if (request.getCategoriaIds() != null) {
+            for (Long categoriaId : request.getCategoriaIds().stream().distinct().toList()) {
+                var categoria = categoriaRepository.findById(categoriaId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoría no encontrada"));
+                ArticuloCategoria relacion = new ArticuloCategoria();
+                relacion.setId(new ArticuloCategoriaId(entity.getId(), categoria.getId()));
+                relacion.setArticulo(entity);
+                relacion.setCategoria(categoria);
+                articuloCategoriaRepository.save(relacion);
+            }
+        }
         return mapper.toResponse(entity);
     }
 
@@ -96,6 +130,14 @@ public class ArticuloServiceImpl implements ArticuloService {
         if (request.getImagenUrl() != null) entity.setImagenUrl(request.getImagenUrl());
         if (request.getPrecioVenta() != null) entity.setPrecioVenta(request.getPrecioVenta());
         if (request.getUltimoPrecioCompra() != null) entity.setUltimoPrecioCompra(request.getUltimoPrecioCompra());
+        if (request.getPrecioVentaTarjeta() != null) entity.setPrecioVentaTarjeta(request.getPrecioVentaTarjeta());
+        if (request.getPrecioVentaEfectivo() != null) entity.setPrecioVentaEfectivo(request.getPrecioVentaEfectivo());
+        if (request.getUltimoPrecioCompra() != null) {
+            if (request.getPrecioVentaTarjeta() == null) entity.setPrecioVentaTarjeta(priceFormulaService.evaluate(
+                    priceFormulaService.formulaTarjeta(), request.getUltimoPrecioCompra()));
+            if (request.getPrecioVentaEfectivo() == null) entity.setPrecioVentaEfectivo(priceFormulaService.evaluate(
+                    priceFormulaService.formulaEfectivo(), request.getUltimoPrecioCompra()));
+        }
         if (request.getStockMinimo() != null) entity.setStockMinimo(request.getStockMinimo());
         if (request.getEstado() != null) entity.setEstado(request.getEstado());
         return mapper.toResponse(repository.save(entity));
@@ -113,9 +155,14 @@ public class ArticuloServiceImpl implements ArticuloService {
 
     @Override
     public List<ArticuloResponse> search(String q, Long categoriaId, String marca, Long almacenId) {
-        String normalized = q == null || q.trim().isEmpty() ? null : q.trim();
-        String marcaNormalized = marca == null || marca.trim().isEmpty() ? null : marca.trim();
-        return repository.search(normalized, categoriaId, marcaNormalized, almacenId).stream().map(mapper::toResponse).toList();
+        // Every word has to be there, in any order: "candado 40" finds "Candado Yale 40mm"
+        List<String> palabras = q == null || q.isBlank() ? List.of() : List.of(q.trim().toLowerCase().split("\\s+"));
+        return repository.search(categoriaId, almacenId).stream()
+                .filter(articulo -> {
+                    String texto = (articulo.getSku() + " " + articulo.getNombre()).toLowerCase();
+                    return palabras.stream().allMatch(texto::contains);
+                })
+                .map(mapper::toResponse).toList();
     }
 
     @Override

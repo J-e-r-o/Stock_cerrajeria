@@ -9,11 +9,13 @@ import com.cerrajeriaps.repository.AlmacenRepository;
 import com.cerrajeriaps.repository.ArticuloRepository;
 import com.cerrajeriaps.repository.ArticuloProveedorRepository;
 import com.cerrajeriaps.repository.ClienteRepository;
+import com.cerrajeriaps.repository.ConfiguracionRepository;
 import com.cerrajeriaps.repository.MovimientoLineaRepository;
 import com.cerrajeriaps.repository.MovimientoRepository;
 import com.cerrajeriaps.repository.ProveedorRepository;
 import com.cerrajeriaps.repository.StockRepository;
 import com.cerrajeriaps.service.MovimientoServiceImpl;
+import com.cerrajeriaps.service.PriceFormulaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +51,8 @@ class MovimientoServiceTests {
     private ArticuloProveedorRepository articuloProveedorRepository;
     @Mock
     private StockRepository stockRepository;
+    @Mock
+    private ConfiguracionRepository configuracionRepository;
 
     private MovimientoServiceImpl service;
 
@@ -62,7 +66,8 @@ class MovimientoServiceTests {
                 clienteRepository,
                 proveedorRepository,
                 articuloProveedorRepository,
-                stockRepository);
+                stockRepository,
+                new PriceFormulaService(configuracionRepository));
     }
 
     @Test
@@ -117,6 +122,48 @@ class MovimientoServiceTests {
                 new com.cerrajeriaps.entity.ArticuloProveedorId(10L, 20L))).thenReturn(false);
 
         assertThrows(ResponseStatusException.class, () -> service.create(request));
+    }
+
+    @Test
+    void onlyAjusteAcceptsZero() {
+        MovimientoRequest venta = baseRequest("venta");
+        venta.setAlmacenOrigenId(1L);
+        venta.getLineas().get(0).setCantidad(0);
+        assertThrows(ResponseStatusException.class, () -> service.create(venta));
+
+        Almacen almacen = new Almacen();
+        almacen.setId(1L);
+        Articulo articulo = new Articulo();
+        articulo.setId(10L);
+        Movimiento saved = new Movimiento();
+        saved.setId(99L);
+        saved.setTipo("ajuste");
+        saved.setAlmacenOrigen(almacen);
+        when(almacenRepository.findById(1L)).thenReturn(Optional.of(almacen));
+        when(articuloRepository.findById(10L)).thenReturn(Optional.of(articulo));
+        when(movimientoRepository.save(any(Movimiento.class))).thenReturn(saved);
+        when(movimientoRepository.findById(99L)).thenReturn(Optional.of(saved));
+        MovimientoRequest ajuste = baseRequest("ajuste");
+        ajuste.setAlmacenOrigenId(1L);
+        ajuste.getLineas().get(0).setCantidad(0);
+
+        service.create(ajuste);
+
+        verify(stockRepository).setExact(10L, 1L, 0);
+    }
+
+    @Test
+    void purchasePriceMovesOnlyTheSalePricesThatFollowTheFormula() {
+        Articulo articulo = new Articulo();
+        articulo.setUltimoPrecioCompra(new java.math.BigDecimal("100"));
+        articulo.setPrecioVentaEfectivo(new java.math.BigDecimal("166.00"));
+        articulo.setPrecioVentaTarjeta(new java.math.BigDecimal("250.00"));
+
+        new PriceFormulaService(configuracionRepository)
+                .changePurchasePrice(articulo, new java.math.BigDecimal("200"));
+
+        assertEquals(new java.math.BigDecimal("332.00"), articulo.getPrecioVentaEfectivo());
+        assertEquals(new java.math.BigDecimal("250.00"), articulo.getPrecioVentaTarjeta());
     }
 
     @Test

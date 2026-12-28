@@ -16,8 +16,9 @@ public class MovimientoLineaRequest {
     @Positive
     private Long articuloId;
     private Long proveedorId;
+    // 0 only in an ajuste (nothing left): MovimientoServiceImpl checks it
     @NotNull
-    @Positive
+    @PositiveOrZero
     private Integer cantidad;
     @PositiveOrZero
     private BigDecimal precioUnitario;

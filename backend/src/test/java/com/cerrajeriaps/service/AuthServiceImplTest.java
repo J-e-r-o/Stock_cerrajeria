@@ -1,13 +1,17 @@
 package com.cerrajeriaps.service;
 
 import com.cerrajeriaps.dto.request.ResetPasswordRequest;
+import com.cerrajeriaps.dto.request.SetupRequest;
 import com.cerrajeriaps.dto.response.TokenResponse;
 import com.cerrajeriaps.entity.User;
 import com.cerrajeriaps.repository.UserRepository;
 import com.cerrajeriaps.service.interfaces.MailService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -15,7 +19,11 @@ import java.time.Duration;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 class AuthServiceImplTest {
@@ -89,6 +97,48 @@ class AuthServiceImplTest {
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> authService.checkPasswordLink(request.getToken()));
         assertTrue(error.getReason().contains("venció"));
+    }
+
+    @Test
+    void firstUserIsCreatedOnlyFromTheMailedLink() {
+        PasswordEncoder encoder = mock(PasswordEncoder.class);
+        when(encoder.encode("clave")).thenReturn("hash");
+        AuthServiceImpl service = new AuthServiceImpl(userRepository, encoder, jwtService, mailService, null);
+        SetupRequest request = new SetupRequest();
+        request.setName("Ana");
+        request.setEmail("ana@test.com");
+        request.setPassword("clave");
+
+        request.setCode("otro");
+        assertSetupFails(HttpStatus.BAD_REQUEST, () -> service.requestSetup(request));
+        Mockito.verify(mailService, never()).sendSetupConfirmation(any(), any());
+        request.setCode((String) ReflectionTestUtils.getField(service, "setupCode"));
+
+        // A mail that fails does not count: it can be asked for again right away
+        doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY)).when(mailService).sendSetupConfirmation(any(), any());
+        assertSetupFails(HttpStatus.BAD_GATEWAY, () -> service.requestSetup(request));
+        doNothing().when(mailService).sendSetupConfirmation(any(), any());
+        service.requestSetup(request);
+        assertSetupFails(HttpStatus.TOO_MANY_REQUESTS, () -> service.requestSetup(request));
+
+        ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(mailService, Mockito.times(2)).sendSetupConfirmation(any(), token.capture());
+        assertSetupFails(HttpStatus.BAD_REQUEST, () -> service.confirmSetup("otro"));
+        Mockito.verify(userRepository, never()).save(any());
+
+        service.confirmSetup(token.getValue());
+        ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+        Mockito.verify(userRepository).save(user.capture());
+        assertEquals("ana@test.com", user.getValue().getEmail());
+        assertEquals("hash", user.getValue().getPassword());
+
+        when(userRepository.count()).thenReturn(1L);
+        assertSetupFails(HttpStatus.CONFLICT, () -> service.requestSetup(request));
+        assertSetupFails(HttpStatus.CONFLICT, () -> service.confirmSetup(token.getValue()));
+    }
+
+    private static void assertSetupFails(HttpStatus status, Runnable action) {
+        assertEquals(status, assertThrows(ResponseStatusException.class, action::run).getStatusCode());
     }
 
     @Test

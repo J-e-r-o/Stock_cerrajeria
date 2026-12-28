@@ -15,6 +15,8 @@ public class ArticuloResponse {
     private String descripcion;
     private String imagenUrl;
     private BigDecimal precioVenta;
+    private BigDecimal precioVentaTarjeta;
+    private BigDecimal precioVentaEfectivo;
     private BigDecimal ultimoPrecioCompra;
     private Integer stockMinimo;
     private String estado;

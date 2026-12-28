@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -67,6 +68,10 @@ public class SecurityConfig {
                                 "/api/v1/auth/forgot-password",
                                 "/api/v1/auth/check-link",
                                 "/api/v1/auth/reset-password",
+                                "/api/v1/auth/confirm-email",
+                                "/api/v1/auth/cancel-email",
+                                "/api/v1/auth/setup",
+                                "/api/v1/auth/confirm-setup",
 
                                 // JwtChannelInterceptor checks the token: browsers cannot send it in the handshake
                                 "/ws",
@@ -76,6 +81,8 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**"
                         ).permitAll()
+                        // An img tag cannot send the token
+                        .requestMatchers(HttpMethod.GET, "/api/v1/imagenes/*").permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(e -> e

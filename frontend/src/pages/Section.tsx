@@ -7,7 +7,7 @@ export default function Section({ title }: { title: string }) {
         {title}
       </Typography>
       <Paper variant="outlined" sx={{ p: 6, textAlign: 'center' }}>
-        <Typography color="text.secondary">Esta sección todavía no está disponible.</Typography>
+        <Typography color="textSecondary">Esta sección todavía no está disponible.</Typography>
       </Paper>
     </>
   )

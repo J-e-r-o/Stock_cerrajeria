@@ -39,6 +39,10 @@ public class User {
     @Column(name = "email", unique = true, nullable = false)
     private String email;
 
+    /** Email asked for in Ajustes, until it is confirmed from the link sent to it. */
+    @Column(name = "pending_email")
+    private String pendingEmail;
+
     /** Id of the connected Google account. Null: only enters with the password. */
     @Column(name = "google_id", unique = true)
     private String googleId;

@@ -14,12 +14,7 @@ public interface ArticuloRepository extends JpaRepository<Articulo, Long> {
 
     @Query("""
             select a from Articulo a
-             where (:q is null or
-                    lower(a.sku) like lower(concat('%', :q, '%')) or
-                    lower(a.nombre) like lower(concat('%', :q, '%')) or
-                    lower(coalesce(a.marca, '')) like lower(concat('%', :q, '%')))
-               and (:marca is null or lower(coalesce(a.marca, '')) = lower(:marca))
-               and (:categoriaId is null or exists (
+             where (:categoriaId is null or exists (
                     select ac from ArticuloCategoria ac
                      where ac.articulo.id = a.id and ac.categoria.id = :categoriaId
                ))
@@ -29,8 +24,6 @@ public interface ArticuloRepository extends JpaRepository<Articulo, Long> {
                ))
              order by a.nombre
             """)
-    List<Articulo> search(@Param("q") String q,
-                          @Param("categoriaId") Long categoriaId,
-                          @Param("marca") String marca,
+    List<Articulo> search(@Param("categoriaId") Long categoriaId,
                           @Param("almacenId") Long almacenId);
 }
