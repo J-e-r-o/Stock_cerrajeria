@@ -13,7 +13,7 @@
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@fontsource-variable/figtree": "^5.3.1",
-    "@fontsource-variable/oswald": "^5.3.1",
+    "@fontsource-variable/oswald": "^6.0.0",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "@stomp/stompjs": "^7.5.0",
