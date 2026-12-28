@@ -1,5 +1,6 @@
 package com.cerrajeriaps.controller;
 
+import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.entity.ArticuloCategoria;
 import com.cerrajeriaps.entity.Movimiento;
 import com.cerrajeriaps.entity.MovimientoLinea;
@@ -73,11 +74,11 @@ public class InformeController {
                 List<ArticuloCategoria> categorias = categoriasPorArticulo.getOrDefault(
                         linea.getArticulo().getId(), List.of());
                 if (categorias.isEmpty()) {
-                    sumar(ventasPorCategoria, "Sin categoría", linea, linea.getArticulo().getPrecioVenta());
+                    sumar(ventasPorCategoria, "Sin categoría", linea, precioVenta(linea.getArticulo()));
                 } else {
                     for (ArticuloCategoria relacion : categorias) {
                         sumar(ventasPorCategoria, relacion.getCategoria().getNombre(), linea,
-                                linea.getArticulo().getPrecioVenta());
+                                precioVenta(linea.getArticulo()));
                     }
                 }
             }
@@ -145,7 +146,12 @@ public class InformeController {
                 && "entrada".equals(linea.getMovimiento().getTipo())) {
             return linea.getArticulo().getUltimoPrecioCompra();
         }
-        return fallbackPrecioOrZero(linea.getArticulo().getPrecioVenta());
+        return fallbackPrecioOrZero(precioVenta(linea.getArticulo()));
+    }
+
+    // Sales saved without a price: the cash price of the article, as precioVenta is no longer filled in
+    private BigDecimal precioVenta(Articulo articulo) {
+        return articulo.getPrecioVenta() != null ? articulo.getPrecioVenta() : articulo.getPrecioVentaEfectivo();
     }
 
     private BigDecimal fallbackPrecioOrZero(BigDecimal precio) {

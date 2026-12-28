@@ -14,6 +14,15 @@ export const brand = {
   background: '#F3F5F7',
 }
 
+/** What the page's scrollbar takes to fade in or out */
+export const BARRA_MS = 200
+
+/** What a dialog takes to open or close */
+const DIALOGO_MS = 250
+
+// MUI's menus and dialogs lock the scroll like this
+const BLOQUEADA = ':root:has(> body[style*="overflow: hidden"])'
+
 /** Menu, top bar and login background */
 export const navySurface = (theme: Theme) => ({
   backgroundColor: brand.navy,
@@ -54,6 +63,8 @@ export const theme = createTheme({
         text: { primary: brand.ink },
         background: { default: brand.background, paper: '#fff' },
         divider: '#DDE3E9',
+        // Dark text: white on this orange does not reach the AA contrast
+        warning: { main: '#ED6C02', contrastText: brand.ink },
       },
     },
     dark: {
@@ -83,6 +94,34 @@ export const theme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         '@keyframes aparecer': { from: { opacity: 0 } },
+        ':root': { '--barra': '#7D8894', '--barra-hover': brand.slate },
+        '[data-theme="dark"]': { '--barra': '#647382', '--barra-hover': '#A9B4BF' },
+        // The bar of the page fades. Registered as a color, because the parts of a scrollbar have no transitions of their own
+        '@property --barra-pagina': { syntax: '"<color>"', inherits: 'true', initialValue: 'transparent' },
+        ':root[data-barra]': { '--barra-pagina': 'var(--barra)' },
+        [`${BLOQUEADA}:root`]: { '--barra-pagina': 'transparent' },
+        html: { transition: `--barra-pagina ${BARRA_MS}ms ease-out` },
+        // The lock removes the bar and adds a padding of its width: both wait for the fade
+        [`${BLOQUEADA} > body, ${BLOQUEADA} .mui-fixed`]: {
+          transition: `overflow 0s ${BARRA_MS}ms allow-discrete, padding-right 0s ${BARRA_MS}ms`,
+        },
+        '*::-webkit-scrollbar': { width: 12, height: 12 },
+        '*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner': { background: 'transparent' },
+        // The transparent border leaves a thin bar that is still easy to grab
+        '*::-webkit-scrollbar-thumb': {
+          background: 'var(--barra)',
+          backgroundClip: 'content-box',
+          border: '3px solid transparent',
+          borderRadius: 6,
+          minHeight: 40,
+        },
+        'html::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb': { backgroundColor: 'var(--barra-pagina)' },
+        '*::-webkit-scrollbar-thumb:hover, *::-webkit-scrollbar-thumb:active': { backgroundColor: 'var(--barra-hover)' },
+        // Firefox. Only there: in Chromium these would turn off the rules above
+        '@supports not selector(::-webkit-scrollbar)': {
+          '*': { scrollbarWidth: 'thin', scrollbarColor: 'var(--barra) transparent' },
+          'html, body': { scrollbarColor: 'var(--barra-pagina) transparent' },
+        },
         '::view-transition-old(root), ::view-transition-new(root)': { animationDuration: '300ms' },
         '@media print': { ':root': { colorScheme: 'light !important' } },
       },
@@ -129,7 +168,15 @@ export const theme = createTheme({
       },
     },
     MuiDialog: {
+      defaultProps: { transitionDuration: DIALOGO_MS },
       styleOverrides: {
+        // MUI only fades the container, with this inline style. The window also grows a little, and shrinks when it closes
+        container: {
+          '@media (prefers-reduced-motion: no-preference)': {
+            '& > .MuiDialog-paper': { transition: `transform ${DIALOGO_MS}ms cubic-bezier(0.4, 0, 0.2, 1)` },
+            '&[style*="opacity: 0"] > .MuiDialog-paper': { transform: 'scale(0.92)' },
+          },
+        },
         paper: ({ theme }) => ({
           border: `1px solid ${theme.vars.palette.divider}`,
           // The fields scroll and the buttons stay in sight
@@ -148,11 +195,28 @@ export const theme = createTheme({
       },
     },
     MuiDialogContent: {
-      styleOverrides: { root: { scrollbarWidth: 'thin', '.MuiDialogTitle-root + &': { paddingTop: 20 } } },
+      styleOverrides: { root: { '.MuiDialogTitle-root + &': { paddingTop: 20 } } },
     },
     MuiDialogActions: {
       styleOverrides: {
         root: ({ theme }) => ({ padding: '12px 24px', borderTop: `1px solid ${theme.vars.palette.divider}` }),
+      },
+    },
+    MuiAlert: {
+      styleOverrides: {
+        root: {
+          variants: [{
+            // MUI's dark one is almost black
+            props: { variant: 'standard', severity: 'info' },
+            style: ({ theme }) => theme.applyStyles('dark', { backgroundColor: '#173F5F', color: '#D6EAF8' }),
+          }],
+        },
+      },
+    },
+    MuiBackdrop: {
+      styleOverrides: {
+        // On a dark page MUI's 50% barely shows. Menus and lists have an invisible one, that stays so
+        root: ({ theme }) => theme.applyStyles('dark', { '&:not(.MuiBackdrop-invisible)': { backgroundColor: 'rgba(0, 0, 0, 0.7)' } }),
       },
     },
     MuiMenu: { styleOverrides: { paper: floatingList } },

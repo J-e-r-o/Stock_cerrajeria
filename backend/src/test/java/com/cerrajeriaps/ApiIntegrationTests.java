@@ -4,7 +4,9 @@ import com.cerrajeriaps.entity.Almacen;
 import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.repository.AlmacenRepository;
 import com.cerrajeriaps.repository.ArticuloRepository;
+import com.cerrajeriaps.repository.StockMensualRepository;
 import com.cerrajeriaps.repository.UserRepository;
+import com.cerrajeriaps.service.CierreMensualService;
 import com.cerrajeriaps.service.interfaces.GoogleService;
 import jakarta.mail.BodyPart;
 import jakarta.mail.Multipart;
@@ -20,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -28,6 +31,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.charset.StandardCharsets;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,6 +69,12 @@ class ApiIntegrationTests {
     private AlmacenRepository almacenRepository;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private StockMensualRepository stockMensualRepository;
+    @Autowired
+    private CierreMensualService cierreMensualService;
+    @Autowired
+    private ScheduledTaskHolder scheduledTasks;
     @MockitoBean
     private JavaMailSender mailSender;
     @MockitoBean
@@ -119,6 +129,148 @@ class ApiIntegrationTests {
         mvc.perform(get("/api/v1/stock")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void ajusteToZeroSearchByWordsInactiveArticlesAndClosing() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        String marca = "Z" + System.nanoTime();
+        Articulo articulo = new Articulo();
+        articulo.setSku(marca);
+        articulo.setNombre("Candado " + marca + " 40mm");
+        articulo = articuloRepository.saveAndFlush(articulo);
+        Almacen almacen = new Almacen();
+        almacen.setCodigo(marca);
+        almacen.setNombre("Local");
+        almacen = almacenRepository.saveAndFlush(almacen);
+
+        String movimiento = "{\"tipo\":\"%s\",\"almacenOrigenId\":" + almacen.getId()
+                + ",\"lineas\":[{\"articuloId\":" + articulo.getId() + ",\"cantidad\":%d}]}";
+        mvc.perform(post("/api/v1/movimientos").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(movimiento.formatted("ajuste", 0)))
+                .andExpect(status().isCreated());
+        String error = mvc.perform(post("/api/v1/movimientos").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(movimiento.formatted("venta", 1)))
+                .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(error.contains(articulo.getNombre() + " en Local: quedan 0"));
+
+        assertTrue(getBody(token, "/api/v1/articulos?q=40 " + marca).contains(marca));
+        assertFalse(getBody(token, "/api/v1/articulos?q=60mm " + marca).contains(marca));
+
+        assertTrue(getBody(token, "/api/v1/reposicion").contains(marca));
+        articulo.setEstado("inactivo");
+        articuloRepository.saveAndFlush(articulo);
+        assertFalse(getBody(token, "/api/v1/reposicion").contains(marca));
+        assertFalse(getBody(token, "/api/v1/dashboard").contains(marca));
+
+        mvc.perform(post("/api/v1/stock-mensual/cierre?periodo=2020-01-01&sobrescribir=true").header("Authorization", token))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void closedMonthIsListedOnce() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        String mes = java.time.YearMonth.now(java.time.ZoneId.of("America/Montevideo")) + "-01";
+        // Two warehouses: the month has several rows and still is one closing
+        for (String codigo : java.util.List.of("A", "B")) {
+            Almacen almacen = new Almacen();
+            almacen.setCodigo("CIERRE-" + codigo + System.nanoTime());
+            almacen.setNombre("Cierre " + codigo);
+            almacen.setEstado("activo");
+            almacenRepository.saveAndFlush(almacen);
+        }
+        Articulo articulo = new Articulo();
+        articulo.setSku("CIERRE-" + System.nanoTime());
+        articulo.setNombre("Articulo del cierre");
+        articulo.setEstado("activo");
+        articulo.setStockMinimo(0);
+        articuloRepository.saveAndFlush(articulo);
+
+        mvc.perform(post("/api/v1/stock-mensual/cierre?sobrescribir=true&periodo=" + mes).header("Authorization", token))
+                .andExpect(status().isOk());
+        String cierres = getBody(token, "/api/v1/stock-mensual/cierres");
+        assertEquals(2, cierres.split("\"periodo\":\"" + mes, -1).length, cierres);
+    }
+
+    @Test
+    void scheduledClosingRunsOnlyOnItsDayAndKeepsAnExistingOne() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        Almacen almacen = new Almacen();
+        almacen.setCodigo("PROG-" + System.nanoTime());
+        almacen.setNombre("Programado");
+        almacen.setEstado("activo");
+        almacenRepository.saveAndFlush(almacen);
+        Articulo articulo = new Articulo();
+        articulo.setSku("PROG-" + System.nanoTime());
+        articulo.setNombre("Articulo programado");
+        articulo.setEstado("activo");
+        articulo.setStockMinimo(0);
+        articuloRepository.saveAndFlush(articulo);
+        String url = "/api/v1/stock-mensual/programacion";
+        LocalDate febrero = LocalDate.of(2024, 2, 1);
+
+        cierreMensualService.cerrarProgramado(febrero.withDayOfMonth(29));
+        assertTrue(stockMensualRepository.findById_Periodo(febrero).isEmpty(), "Nothing scheduled yet");
+
+        mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON).content("{\"dia\":31}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(put(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content("{\"dia\":32}"))
+                .andExpect(status().isBadRequest());
+        // Twice: the second one replaces the first
+        for (int dia : List.of(5, 31)) {
+            mvc.perform(put(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content("{\"dia\":" + dia + "}"))
+                    .andExpect(status().isOk());
+        }
+        assertTrue(getBody(token, url).contains("\"dia\":31"));
+
+        cierreMensualService.cerrarProgramado(febrero.withDayOfMonth(28));
+        assertTrue(stockMensualRepository.findById_Periodo(febrero).isEmpty(), "Not the last day");
+        cierreMensualService.cerrarProgramado(febrero.withDayOfMonth(29));
+        var cierre = stockMensualRepository.findById_Periodo(febrero);
+        assertFalse(cierre.isEmpty());
+
+        cierre.getFirst().setCantidad(7);
+        stockMensualRepository.saveAndFlush(cierre.getFirst());
+        cierreMensualService.cerrarProgramado(febrero.withDayOfMonth(29));
+        assertEquals(7, stockMensualRepository.findById(cierre.getFirst().getId()).orElseThrow().getCantidad());
+
+        mvc.perform(put(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content("{\"dia\":null}"))
+                .andExpect(status().isOk());
+        cierreMensualService.cerrarProgramado(LocalDate.of(2024, 3, 31));
+        assertTrue(stockMensualRepository.findById_Periodo(LocalDate.of(2024, 3, 1)).isEmpty(), "No longer scheduled");
+
+        assertTrue(scheduledTasks.getScheduledTasks().stream()
+                .anyMatch(task -> task.toString().contains("CierreMensualService.cerrarProgramado")), "Spring runs it");
+    }
+
+    @Test
+    void imageIsUploadedWithSessionAndSeenWithout() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1, 2, 3};
+
+        mvc.perform(post("/api/v1/imagenes").contentType(MediaType.IMAGE_JPEG).content(jpeg))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/imagenes").header("Authorization", token)
+                        .contentType(MediaType.IMAGE_JPEG).content("<svg onload=alert(1)>"))
+                .andExpect(status().isBadRequest());
+        byte[] pesada = java.util.Arrays.copyOf(jpeg, 1_000_001);
+        mvc.perform(post("/api/v1/imagenes").header("Authorization", token)
+                        .contentType(MediaType.IMAGE_JPEG).content(pesada))
+                .andExpect(status().isContentTooLarge());
+
+        String body = mvc.perform(post("/api/v1/imagenes").header("Authorization", token)
+                        .contentType(MediaType.IMAGE_JPEG).content(jpeg))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String url = body.replaceAll(".*\"url\":\"([^\"]+)\".*", "$1");
+        var response = mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse();
+        org.junit.jupiter.api.Assertions.assertArrayEquals(jpeg, response.getContentAsByteArray());
+        assertEquals("image/jpeg", response.getContentType());
+        assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
+    }
+
+    private String getBody(String authorization, String url) throws Exception {
+        return mvc.perform(get(url).header("Authorization", authorization))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
     @Test

@@ -15,7 +15,8 @@ const ENTERING = { entering: true }
 
 export default function Login() {
   const navigate = useNavigate()
-  const { passwordChanged, accountCreated } = useLocation().state ?? {}
+  const { state, search } = useLocation()
+  const { passwordChanged, accountCreated } = state ?? {}
   const needsSetup = useSetup()
   const [showPassword, setShowPassword] = useState(false)
   const mutation = useMutation({
@@ -48,6 +49,7 @@ export default function Login() {
 
   return (
     <AuthCard title="Ingresar" onSubmit={handleSubmit}>
+      {search === '?vencida' && !error && <Alert severity="info">Tu sesión venció. Ingresá de nuevo para seguir.</Alert>}
       {passwordChanged && !error && <Alert severity="success">Contraseña guardada. Ya podés ingresar.</Alert>}
       {accountCreated && !error && <Alert severity="success">Email confirmado. Ya podés ingresar.</Alert>}
       {error && <Alert severity="error">{error.message}</Alert>}

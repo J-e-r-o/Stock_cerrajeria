@@ -1,5 +1,6 @@
 package com.cerrajeriaps.service;
 
+import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.entity.Configuracion;
 import com.cerrajeriaps.repository.ConfiguracionRepository;
 import org.springframework.http.HttpStatus;
@@ -42,6 +43,26 @@ public class PriceFormulaService {
         configuracion.setClave(key);
         configuracion.setValor(value.trim());
         repository.save(configuracion);
+    }
+
+    /** Sets the purchase price. The sale prices follow the formulas, except the ones set by hand. */
+    public void changePurchasePrice(Articulo articulo, BigDecimal precioCompra) {
+        BigDecimal anterior = articulo.getUltimoPrecioCompra();
+        String tarjeta = formulaTarjeta();
+        String efectivo = formulaEfectivo();
+        if (followsFormula(tarjeta, anterior, articulo.getPrecioVentaTarjeta())) {
+            articulo.setPrecioVentaTarjeta(evaluate(tarjeta, precioCompra));
+        }
+        if (followsFormula(efectivo, anterior, articulo.getPrecioVentaEfectivo())) {
+            articulo.setPrecioVentaEfectivo(evaluate(efectivo, precioCompra));
+        }
+        articulo.setUltimoPrecioCompra(precioCompra);
+    }
+
+    // One cent of margin: the browser calculates it too, and may round the other way
+    private boolean followsFormula(String formula, BigDecimal precioCompra, BigDecimal precioVenta) {
+        return precioVenta == null || (precioCompra != null
+                && evaluate(formula, precioCompra).subtract(precioVenta).abs().compareTo(new BigDecimal("0.01")) <= 0);
     }
 
     public BigDecimal evaluate(String formula, BigDecimal precioCompra) {

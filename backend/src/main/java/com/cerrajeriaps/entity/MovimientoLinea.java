@@ -13,7 +13,7 @@ import java.math.BigDecimal;
 @Getter
 @Setter
 @NoArgsConstructor
-@Check(constraints = "cantidad > 0")
+@Check(constraints = "cantidad >= 0")
 public class MovimientoLinea {
 
     @Id

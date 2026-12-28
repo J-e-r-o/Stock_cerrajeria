@@ -1,5 +1,5 @@
 import {
-  Alert, Box, Button, DialogActions, DialogContent,
+  Box, Button, DialogActions, DialogContent,
   DialogTitle, Paper, Stack, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import FormDialog from '../FormDialog'
+import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import RowActions from '../RowActions'
 import TableSkeleton from '../TableSkeleton'
@@ -67,7 +68,7 @@ export default function Personal() {
   return (
     <>
       <PageHeader action={<Button variant="contained" onClick={() => openForm(null)}>Nuevo usuario</Button>} />
-      {usuarios.isError && <Alert severity="error" sx={{ mb: 2 }}>No se pudo cargar el personal.</Alert>}
+      <LoadError queries={[usuarios]}>No se pudo cargar el personal.</LoadError>
 
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
           <Table>
@@ -119,27 +120,25 @@ export default function Personal() {
           </DialogActions>
         </Box>
       </FormDialog>
-      {deleting && (
-        <ConfirmDialog
-          title="Eliminar usuario"
-          loading={remove.isPending}
-          onClose={() => setDeleting(null)}
-          onConfirm={() => remove.mutate(deleting)}
-        >
-          ¿Eliminar a {deleting.name}? No va a poder ingresar más.
-        </ConfirmDialog>
-      )}
-      {disconnecting && (
-        <ConfirmDialog
-          title="Desconectar Google"
-          action="Desconectar"
-          loading={disconnect.isPending}
-          onClose={() => setDisconnecting(null)}
-          onConfirm={() => disconnect.mutate(disconnecting)}
-        >
-          ¿Desconectar el Google de {disconnecting.name}? Se cierran sus sesiones y va a entrar con su contraseña.
-        </ConfirmDialog>
-      )}
+      <ConfirmDialog
+        open={!!deleting}
+        title="Eliminar usuario"
+        loading={remove.isPending}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && remove.mutate(deleting)}
+      >
+        ¿Eliminar a {deleting?.name}? No va a poder ingresar más.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={!!disconnecting}
+        title="Desconectar Google"
+        action="Desconectar"
+        loading={disconnect.isPending}
+        onClose={() => setDisconnecting(null)}
+        onConfirm={() => disconnecting && disconnect.mutate(disconnecting)}
+      >
+        ¿Desconectar el Google de {disconnecting?.name}? Se cierran sus sesiones y va a entrar con su contraseña.
+      </ConfirmDialog>
     </>
   )
 }

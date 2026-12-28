@@ -1,5 +1,5 @@
+import ArrowBack from '@mui/icons-material/ArrowBack'
 import {
-  Alert,
   Box,
   Button,
   LinearProgress,
@@ -10,16 +10,16 @@ import {
   TableCell,
   TableHead,
   TableRow,
-  TextField,
   Typography,
 } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
-import FilterButton from '../FilterButton'
+import LoadError from '../LoadError'
+import PageHeader from '../PageHeader'
 import BarsSkeleton from '../BarsSkeleton'
 import TableSkeleton from '../TableSkeleton'
-import { fecha, hoy, pesos } from '../format'
+import { fecha, hoy, pesos, TIPOS } from '../format'
 
 type CategoriaValor = { categoria: string; cantidad: number; valor: number }
 type CategoriaCantidad = { categoria: string; cantidad: number }
@@ -30,12 +30,14 @@ type Informes = {
   entradasYSalidas: MovimientoValor[]
 }
 
-export function InformesContenido() {
-  const [desde, setDesde] = useState(() => `${hoy().slice(0, 7)}-01`)
-  const [hasta, setHasta] = useState(hoy)
+/** Report of the dates in the URL, that the Panel asks for */
+export default function Informe() {
+  const [params] = useSearchParams()
+  const hasta = params.get('hasta') || hoy()
+  const desde = params.get('desde') || `${hasta.slice(0, 7)}-01`
   const informes = useQuery({
     queryKey: ['informes', desde, hasta],
-    queryFn: () => api<Informes>(`/api/v1/informes?desde=${desde}&hasta=${hasta}`),
+    queryFn: () => api<Informes>(`/api/v1/informes?${new URLSearchParams({ desde, hasta })}`),
   })
 
   function descargarCsv() {
@@ -44,7 +46,7 @@ export function InformesContenido() {
       ['Sección', 'Nombre', 'Cantidad', 'Valor'],
       ...informes.data.ventasPorCategoria.map((item) => ['Ventas por categoría', item.categoria, item.cantidad, item.valor]),
       ...informes.data.distribucionStockPorCategoria.map((item) => ['Distribución de stock', item.categoria, item.cantidad, '']),
-      ...informes.data.entradasYSalidas.map((item) => ['Entradas y salidas', item.tipo, item.cantidad, item.valor]),
+      ...informes.data.entradasYSalidas.map((item) => ['Entradas y salidas', TIPOS[item.tipo] ?? item.tipo, item.cantidad, item.valor]),
     ]
     const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -60,17 +62,14 @@ export function InformesContenido() {
 
   return (
     <>
+      <PageHeader title="Informe" action={<Button component={Link} to="/" startIcon={<ArrowBack />}>Volver</Button>} />
+      <Typography sx={{ mb: 2 }}>Del <strong>{fecha(desde)}</strong> al <strong>{fecha(hasta)}</strong></Typography>
       <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center', mb: 2, displayPrint: 'none' }}>
-        <FilterButton restore={() => { setDesde(desde); setHasta(hasta) }}>
-          <TextField label="Desde" type="date" value={desde} onChange={(event) => setDesde(event.target.value)} />
-          <TextField label="Hasta" type="date" value={hasta} onChange={(event) => setHasta(event.target.value)} />
-        </FilterButton>
         <Button variant="outlined" onClick={descargarCsv} disabled={!data}>Descargar planilla</Button>
         <Button variant="outlined" onClick={() => window.print()} disabled={!data}>Imprimir</Button>
       </Stack>
-      <Typography sx={{ mb: 2 }}>Del <strong>{fecha(desde)}</strong> al <strong>{fecha(hasta)}</strong></Typography>
 
-      {informes.isError ? <Alert severity="error">No se pudieron cargar los informes.</Alert> : (
+      {informes.isError ? <LoadError queries={[informes]}>No se pudo generar el informe.</LoadError> : (
         <>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
             <Paper variant="outlined" sx={{ p: 2, flex: 1 }}>
@@ -114,7 +113,7 @@ export function InformesContenido() {
               <TableBody>
                 {!data ? <TableSkeleton columns={3} rows={2} /> : data.entradasYSalidas.map((item) => (
                   <TableRow key={item.tipo}>
-                    <TableCell>{item.tipo}</TableCell><TableCell align="right">{item.cantidad}</TableCell><TableCell align="right">{pesos(item.valor)}</TableCell>
+                    <TableCell>{TIPOS[item.tipo] ?? item.tipo}</TableCell><TableCell align="right">{item.cantidad}</TableCell><TableCell align="right">{pesos(item.valor)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

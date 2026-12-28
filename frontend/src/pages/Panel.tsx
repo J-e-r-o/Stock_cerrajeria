@@ -1,11 +1,12 @@
 import {
-  Alert,
   Box,
   Button,
   Card,
   CardActionArea,
   CardContent,
   LinearProgress,
+  Link as MuiLink,
+  Paper,
   Skeleton,
   Stack,
   TextField,
@@ -16,17 +17,19 @@ import {
   TableRow,
   Typography,
 } from '@mui/material'
-import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
+import { rutaArticulo } from '../articulos'
+import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import Splash from '../Splash'
 import BarsSkeleton from '../BarsSkeleton'
 import TableSkeleton from '../TableSkeleton'
-import { pesos } from '../format'
+import { hoy, pesos } from '../format'
 import { ajustes, sections } from '../sections'
-import { InformesContenido } from './Informes'
+import { toast } from '../toast'
 
 type ProductoStock = {
   id: number
@@ -76,13 +79,33 @@ export default function Panel() {
       </Box>
       <Resumen />
       <FormulasPrecios />
-      <Typography variant="h5" sx={{ mt: 4, mb: 2 }}>Informes</Typography>
-      <InformesContenido />
+      <GenerarInforme />
     </>
   )
 }
 
+function GenerarInforme() {
+  const navigate = useNavigate()
+  const [desde, setDesde] = useState(() => `${hoy().slice(0, 7)}-01`)
+  const [hasta, setHasta] = useState(hoy)
+
+  return (
+    <Paper variant="outlined" component="form" sx={{ mt: 3, p: 2 }} onSubmit={(event: FormEvent) => {
+      event.preventDefault()
+      navigate(`/informe?${new URLSearchParams({ desde, hasta })}`)
+    }}>
+      <Typography variant="h6" component="h2" sx={{ mb: 2 }}>Informes</Typography>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
+        <TextField fullWidth required label="Desde" type="date" value={desde} onChange={(event) => setDesde(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+        <TextField fullWidth required label="Hasta" type="date" value={hasta} onChange={(event) => setHasta(event.target.value)} slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: desde } }} />
+        <Button type="submit" variant="contained" sx={{ flexShrink: 0 }}>Generar informe</Button>
+      </Stack>
+    </Paper>
+  )
+}
+
 function FormulasPrecios() {
+  const queryClient = useQueryClient()
   const [tarjeta, setTarjeta] = useState('')
   const [efectivo, setEfectivo] = useState('')
   const config = useQuery({
@@ -95,26 +118,26 @@ function FormulasPrecios() {
       setEfectivo(config.data.formulaEfectivo)
     }
   }, [config.data])
+  const save = useMutation({
+    mutationFn: () => api<unknown>('/api/v1/configuracion/precios', {
+      method: 'PUT', body: JSON.stringify({ formulaTarjeta: tarjeta, formulaEfectivo: efectivo }),
+    }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['precios-config'] }); toast('Fórmulas guardadas') },
+  })
 
-  async function guardar() {
-    await api('/api/v1/configuracion/precios', {
-      method: 'PUT',
-      body: JSON.stringify({ formulaTarjeta: tarjeta, formulaEfectivo: efectivo }),
-    })
-  }
-
+  if (config.isError) return <LoadError queries={[config]}>No se pudieron cargar las fórmulas.</LoadError>
   return (
-    <Card variant="outlined" sx={{ mt: 3, p: 2 }}>
-      <Typography variant="h6" sx={{ mb: 1 }}>Fórmulas de precios de venta</Typography>
+    <Paper variant="outlined" component="form" sx={{ mt: 3, p: 2 }} onSubmit={(event: FormEvent) => { event.preventDefault(); save.mutate() }}>
+      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>Fórmulas de precios de venta</Typography>
       <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-        Usá <strong>precioCompra</strong> (también acepta <strong>compra</strong>) y operaciones +, -, *, /.
+        Usá <strong>compra</strong> para el precio de compra, y +, -, *, /. Se aplican al cargar un precio de compra: los precios ya guardados no cambian.
       </Typography>
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-        <TextField fullWidth label="Precio de venta con tarjeta" value={tarjeta} onChange={(event) => setTarjeta(event.target.value)} />
-        <TextField fullWidth label="Precio de venta con efectivo" value={efectivo} onChange={(event) => setEfectivo(event.target.value)} />
-        <Button variant="contained" onClick={guardar} disabled={config.isLoading || !tarjeta || !efectivo}>Guardar</Button>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
+        <TextField fullWidth required label="Precio de venta con tarjeta" value={tarjeta} onChange={(event) => setTarjeta(event.target.value)} />
+        <TextField fullWidth required label="Precio de venta con efectivo" value={efectivo} onChange={(event) => setEfectivo(event.target.value)} />
+        <Button type="submit" variant="contained" loading={save.isPending} disabled={!config.data} sx={{ flexShrink: 0 }}>Guardar</Button>
       </Stack>
-    </Card>
+    </Paper>
   )
 }
 
@@ -126,7 +149,7 @@ function Resumen() {
   })
 
   if (dashboard.isError) {
-    return <Alert severity="error">No se pudo cargar el panel.</Alert>
+    return <LoadError queries={[dashboard]}>No se pudo cargar el panel.</LoadError>
   }
 
   const data = dashboard.data
@@ -178,7 +201,7 @@ function Resumen() {
                   {!data ? <TableSkeleton columns={4} /> : data.alertasStock.map((producto) => (
                     <TableRow key={producto.id}>
                       <TableCell>{producto.sku}</TableCell>
-                      <TableCell>{producto.nombre}</TableCell>
+                      <TableCell><MuiLink component={Link} to={rutaArticulo(producto.sku)} state={{ volver: '/' }}>{producto.nombre}</MuiLink></TableCell>
                       <TableCell align="right">{producto.stock}</TableCell>
                       <TableCell align="right">{producto.stockMinimo}</TableCell>
                     </TableRow>
@@ -202,7 +225,7 @@ function Metric({ title, value, to, alert }: { title: string; value?: string | n
   )
   return (
     <Card variant="outlined" sx={{ flex: 1, minWidth: 180, ...(alert && { borderColor: 'error.main' }) }}>
-      {to ? <CardActionArea component={Link} to={to}>{content}</CardActionArea> : content}
+      {to ? <CardActionArea component={Link} to={to} sx={{ height: '100%' }}>{content}</CardActionArea> : content}
     </Card>
   )
 }

@@ -40,7 +40,7 @@ export default function Layout() {
   }
 
   const menu = (
-    <Stack sx={[{ height: '100%' }, navySurface]}>
+    <Stack sx={{ height: '100%' }}>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', px: 2.5, py: 3 }}>
         <Box component="img" src={logo} alt="" sx={{ width: 64, height: 26, objectFit: 'cover' }} />
         <Box>
@@ -102,7 +102,7 @@ export default function Layout() {
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100dvh' }}>
-      <AppBar position="fixed" elevation={0} sx={[{ display: { lg: 'none' }, displayPrint: 'none' }, navySurface]}>
+      <AppBar position="fixed" elevation={0} sx={[{ displayPrint: 'none' }, navySurface]}>
         <Toolbar>
           <IconButton edge="start" color="inherit" onClick={() => setOpen(true)} aria-label="Abrir menú">
             <Menu />
@@ -117,21 +117,17 @@ export default function Layout() {
         variant="temporary"
         open={open}
         onClose={() => setOpen(false)}
-        sx={{ display: { lg: 'none' } }}
-        slotProps={{ paper: { sx: { width: WIDTH, border: 0 } } }}
+        // MUI's default covers most of the way in 100 ms: the menu seems to just appear
+        transitionDuration={{ enter: 400, exit: 250 }}
+        slotProps={{
+          paper: { sx: [{ width: WIDTH, border: 0, '--barra': 'rgba(255,255,255,0.5)', '--barra-hover': '#fff' }, navySurface] },
+          transition: { easing: { enter: 'cubic-bezier(0.4, 0, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 1, 1)' } },
+        }}
       >
         {menu}
       </Drawer>
-      <Drawer
-        variant="permanent"
-        sx={{ display: { xs: 'none', lg: 'block' }, displayPrint: 'none', width: WIDTH, flexShrink: 0 }}
-        slotProps={{ paper: { sx: { width: WIDTH, border: 0 } } }}
-      >
-        {menu}
-      </Drawer>
-
       <Box component="main" sx={{ flex: 1, minWidth: 0, p: { xs: 2, md: 4 } }}>
-        <Toolbar sx={{ display: { lg: 'none' }, displayPrint: 'none' }} />
+        <Toolbar sx={{ displayPrint: 'none' }} />
         <Box key={pathname} sx={{ animation: 'aparecer 160ms ease-out' }}>
           <Outlet context={setSession} />
         </Box>

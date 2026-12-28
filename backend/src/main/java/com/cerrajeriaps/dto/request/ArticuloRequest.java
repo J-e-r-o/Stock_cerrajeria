@@ -23,6 +23,7 @@ public class ArticuloRequest {
     @Size(max = 255)
     private String marca;
     private String descripcion;
+    @Size(max = 2048)
     private String imagenUrl;
     @PositiveOrZero
     private BigDecimal precioVenta;

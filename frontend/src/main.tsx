@@ -8,15 +8,19 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api'
 import AuthLayout from './AuthLayout'
+import './barraScroll'
 import Layout from './Layout'
 import Login from './pages/Login'
 import Articulo from './pages/Articulo'
+import ArticuloResumen from './pages/ArticuloResumen'
 import Inventario from './pages/Inventario'
 import Movimientos from './pages/Movimientos'
 import CambioEmail from './pages/CambioEmail'
 import Catalogos from './pages/Catalogos'
+import Cierre from './pages/Cierre'
 import Configurar from './pages/Configurar'
 import Panel from './pages/Panel'
+import Informe from './pages/Informes'
 import InventarioFisico from './pages/InventarioFisico'
 import Ajustes from './pages/Ajustes'
 import Olvide from './pages/Olvide'
@@ -44,10 +48,13 @@ const router = createBrowserRouter([
       { path: '/', element: <Panel /> },
       { path: '/inventario', element: <Inventario /> },
       { path: '/inventario/nuevo', element: <Articulo /> },
-      { path: '/inventario/:id', element: <Articulo /> },
+      { path: '/inventario/:sku', element: <ArticuloResumen /> },
+      { path: '/inventario/:sku/editar', element: <Articulo /> },
+      { path: '/informe', element: <Informe /> },
       { path: '/movimientos', element: <Movimientos /> },
       { path: '/reposicion', element: <Reposicion /> },
       { path: '/inventario-fisico', element: <InventarioFisico /> },
+      { path: '/inventario-fisico/:periodo', element: <Cierre /> },
       { path: '/catalogos', element: <Catalogos /> },
       { path: '/personal', element: <Personal /> },
       { path: '/ajustes', element: <Ajustes /> },

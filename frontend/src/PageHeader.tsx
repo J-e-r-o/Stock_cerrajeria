@@ -9,7 +9,7 @@ export default function PageHeader({ title, action }: { title?: string; action?:
   const page = [...sections, ajustes].find(({ path }) => path === pathname)
 
   return (
-    <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, alignItems: { sm: 'center' }, justifyContent: 'space-between', mb: 3, '@media print': { '& > :not(h1)': { display: 'none' } } }}>
+    <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, alignItems: { sm: 'center' }, justifyContent: 'space-between', mb: 3, '& > .MuiButton-text': { alignSelf: { xs: 'flex-start', sm: 'auto' } }, '@media print': { '& > :not(h1)': { display: 'none' } } }}>
       <Typography variant="h4" component="h1">{title ?? page?.label}</Typography>
       {action}
     </Stack>

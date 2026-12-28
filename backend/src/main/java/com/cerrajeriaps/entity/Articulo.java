@@ -33,7 +33,7 @@ public class Articulo {
     private String marca;
     private String descripcion;
 
-    @Column(name = "imagen_url")
+    @Column(name = "imagen_url", columnDefinition = "text")
     private String imagenUrl;
 
     @Column(name = "precio_venta", precision = 12, scale = 2)

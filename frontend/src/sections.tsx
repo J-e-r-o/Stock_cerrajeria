@@ -14,7 +14,7 @@ export const sections = [
   { path: '/movimientos', label: 'Movimientos', icon: <SwapHoriz />, color: brand.navy },
   { path: '/inventario', label: 'Inventario', icon: <Inventory2Outlined />, color: '#1F7672' },
   { path: '/reposicion', label: 'Reposición', icon: <ShoppingCartOutlined />, color: '#A8540F' },
-  { path: '/inventario-fisico', label: 'Inventario físico', icon: <FactCheckOutlined />, color: '#5A5A9C' },
+  { path: '/inventario-fisico', label: 'Cierre mensual', icon: <FactCheckOutlined />, color: '#5A5A9C' },
   { path: '/catalogos', label: 'Catálogos', icon: <CategoryOutlined />, color: '#87497A' },
   { path: '/personal', label: 'Personal', icon: <BadgeOutlined />, color: '#A5423E' },
 ]

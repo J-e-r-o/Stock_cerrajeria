@@ -155,12 +155,13 @@ public class ArticuloServiceImpl implements ArticuloService {
 
     @Override
     public List<ArticuloResponse> search(String q, Long categoriaId, String marca, Long almacenId) {
-        String normalized = q == null || q.trim().isEmpty() ? null : q.trim();
-        String needle = normalized == null ? null : normalized.toLowerCase();
+        // Every word has to be there, in any order: "candado 40" finds "Candado Yale 40mm"
+        List<String> palabras = q == null || q.isBlank() ? List.of() : List.of(q.trim().toLowerCase().split("\\s+"));
         return repository.search(categoriaId, almacenId).stream()
-                .filter(articulo -> needle == null
-                        || (articulo.getSku() != null && articulo.getSku().toLowerCase().contains(needle))
-                        || (articulo.getNombre() != null && articulo.getNombre().toLowerCase().contains(needle)))
+                .filter(articulo -> {
+                    String texto = (articulo.getSku() + " " + articulo.getNombre()).toLowerCase();
+                    return palabras.stream().allMatch(texto::contains);
+                })
                 .map(mapper::toResponse).toList();
     }
 

@@ -52,6 +52,10 @@ El frontend llama al backend directamente en su puerto, así que pasa por CORS. 
 
 No hay pipeline de CI/CD: el despliegue es correr `docker compose` en el servidor.
 
+### Datos de prueba
+
+`./datos-prueba.sh` carga artículos, almacenes, proveedores y movimientos de los últimos meses, con códigos que empiezan con `PRU-`. Pide el backend levantado y usa `ADMIN_EMAIL` y `ADMIN_PASSWORD` de `.env`. No usarlo en producción: los movimientos no se pueden borrar desde la app.
+
 ### nginx en el servidor
 
 `nginx/cerrajeria.conf` es el reverse proxy para poner delante de `docker compose`, con todo bajo un mismo dominio:

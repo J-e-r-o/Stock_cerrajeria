@@ -3,7 +3,11 @@ import { useRef } from 'react'
 import { formValues } from './formValues'
 
 /** Dialog with fields: once something was filled in, clicking outside or Escape no longer closes it */
-export default function FormDialog({ onClose, ...props }: Omit<DialogProps, 'onClose'> & { onClose: () => void }) {
+export default function FormDialog({ onClose, filled = false, ...props }: Omit<DialogProps, 'onClose'> & {
+  onClose: () => void
+  /** It opens with a draft inside */
+  filled?: boolean
+}) {
   const opened = useRef<{ node: HTMLElement; values: string }>(null)
   // An autocomplete drops unfinished text on the click outside, before the values are compared
   const typed = useRef(false)
@@ -20,7 +24,7 @@ export default function FormDialog({ onClose, ...props }: Omit<DialogProps, 'onC
         transition: {
           onEnter: (node: HTMLElement) => {
             opened.current = { node, values: formValues(node) }
-            typed.current = false
+            typed.current = filled
           },
         },
       }}

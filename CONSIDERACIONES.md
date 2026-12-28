@@ -26,13 +26,13 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 | Sección | Qué hace |
 |---|---|
-| Panel | Accesos a todas las pantallas, valor del stock, cantidad de artículos, top 5 por stock y alertas de stock mínimo |
-| Inventario | Alta y edición de artículos en una página aparte, baja, búsqueda, filtro por categoría, marca y almacén, y vínculos con categorías y proveedores |
-| Movimientos | Entrada, venta (con canal y n.º de orden), consumo, pérdida, transferencia y ajuste |
-| Inventario físico | Cierre mensual por artículo y almacén, con CSV e impresión |
+| Panel | Accesos a todas las pantallas, valor del stock, cantidad de artículos, top 5 por stock, alertas de stock mínimo, fórmulas de precios de venta y generar un informe entre dos fechas |
+| Inventario | Precio y stock de cada artículo, resumen de cada uno al tocar su nombre, alta y edición en páginas aparte, búsqueda por palabras, filtro por categoría y almacén, y vínculos con categorías y proveedores. Los artículos no se borran: se pasan a inactivos y dejan de aparecer |
+| Movimientos | Entrada (con costo opcional), venta (con forma de pago, canal y n.º de orden), consumo, pérdida, transferencia y ajuste, con varios artículos cada uno |
+| Cierre mensual | Lista de los meses cerrados; cada uno abre su stock por artículo y almacén, con CSV e impresión. Se genera a mano o solo, un día fijo de cada mes |
 | Catálogos | Almacenes, proveedores, categorías y clientes |
 | Personal | Alta con invitación por correo, edición y baja de usuarios |
-| Informes | Ventas y stock por categoría, entradas y salidas por fecha, con CSV e impresión |
+| Informe | Se genera desde el Panel y se abre en su página: ventas y stock por categoría, entradas y salidas entre dos fechas, con CSV e impresión |
 | Ajustes | Cada usuario cambia su nombre, su email y su contraseña, conecta o desconecta su cuenta de Google y elige el tema: sistema (por defecto), claro u oscuro. Se guarda en el dispositivo |
 
 ### 1.2 Reglas de stock
@@ -41,7 +41,8 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 - El descuento es atómico: si dos ventas piden la última unidad a la vez, solo entra una. Nunca queda negativo.
 - Un movimiento entra completo o no entra.
 - Una orden repetida para el mismo canal avisa, pero no se bloquea.
-- Una entrada con precio actualiza el último precio de compra del artículo.
+- Una entrada con precio actualiza el último precio de compra del artículo y recalcula los de venta con las fórmulas, salvo los puestos a mano (los que no coinciden con la fórmula).
+- Cada venta guarda el precio del artículo en ese momento, según se pagó en efectivo o con tarjeta. Informes valoriza las ventas anteriores a este cambio con el precio actual.
 
 ### 1.3 Tiempo real
 
@@ -60,7 +61,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 - Al cambiar la contraseña o el email se cierran las demás sesiones de ese usuario. En Ajustes, los dos cambios piden la contraseña actual.
 - **Google:** se puede conectar cualquier cuenta, aunque el email sea otro, pero cada una sirve para un solo usuario. Para conectar o desconectar se pide la contraseña. Con una cuenta sin conectar no se puede entrar.
 - Desde Personal se puede desconectar el Google de otro usuario. Conectar o desconectar cierra las demás sesiones de ese usuario.
-- La sesión dura 1 hora y se guarda en `localStorage`. No hay refresh token.
+- La sesión dura 10 horas (`JWT_EXPIRATION_TIME`) y se guarda en `localStorage`. No hay refresh token.
 
 ### 1.5 Correos
 
@@ -88,13 +89,14 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 3.1 Stock e informes
 
-- **No se puede ajustar a 0.** El ajuste carga la cantidad contada, pero la API y la base exigen que sea mayor que 0. Si en el conteo no queda nada, hay que registrar una pérdida o un consumo.
-- **El cierre mensual usa el stock de hoy**, aunque se elija un mes anterior. Hay que generarlo el último día del mes, y sobrescribir un cierre viejo lo reemplaza por el stock actual.
-- **Los días son los de Uruguay.** Las fechas se guardan con su zona horaria e Informes corta el día a la medianoche de `America/Montevideo`, sin importar la zona del servidor. Las fechas que proponen Informes e Inventario físico salen del reloj de cada dispositivo.
+- **Bases creadas antes de permitir el ajuste a 0:** la base sigue exigiendo una cantidad mayor que 0, porque Hibernate no cambia las restricciones que ya existen. Correr una vez: `ALTER TABLE movimiento_linea DROP CONSTRAINT movimiento_linea_cantidad_check, ADD CONSTRAINT movimiento_linea_cantidad_check CHECK (cantidad >= 0);`
+- **Bases creadas antes de poder adjuntar imágenes:** `imagen_url` sigue limitada a 255 caracteres y una dirección web larga no entra. Correr una vez: `ALTER TABLE articulo ALTER COLUMN imagen_url TYPE text;`. La tabla `imagen` la crea Hibernate con `update`; con `validate` hay que crearla antes: `CREATE TABLE imagen (id uuid PRIMARY KEY, datos bytea NOT NULL);`
+- **Las fotos subidas no se borran solas** cuando el artículo cambia de imagen o no se llega a guardar. Cada una pesa unos 100 a 300 KB **(verificar)** y se guarda en la base.
+- **El cierre mensual usa el stock de hoy**, así que solo se puede generar el del mes actual. Hay que hacerlo el último día del mes: si se pasa, ese mes queda sin cierre. Se puede programar para que se haga solo a las 23:50 (hora de Uruguay) del día elegido; **si esa noche el backend está apagado, no se hace** y no se recupera después. Un cierre ya hecho en ese mes no se reemplaza.
+- **Los días son los de Uruguay.** Las fechas se guardan con su zona horaria e Informes corta el día a la medianoche de `America/Montevideo`, sin importar la zona del servidor. Las fechas que proponen Informes y Cierre mensual salen del reloj de cada dispositivo.
 - **Un artículo con varias categorías se cuenta en cada una**, así que la suma por categoría puede dar más que el total.
-- **Las alertas incluyen artículos inactivos** y los que tienen stock y mínimo en 0.
-- **El formulario de movimientos está incompleto.** La API acepta precio, proveedor, cliente y varios artículos por movimiento; la pantalla permite un solo artículo y no pide esos datos. Por eso las entradas cargadas desde la web no actualizan el último precio de compra.
-- **La lista de movimientos** muestra el ID del almacén en vez del nombre, y no muestra los artículos.
+- **Cambiar una fórmula no cambia los precios ya guardados**, y desde ahí esos precios cuentan como puestos a mano: hay que actualizarlos artículo por artículo.
+- **El formulario de movimientos no pide proveedor ni cliente**, aunque la API los acepta.
 - **Rendimiento.** Movimientos trae todo sin paginar, con consultas por cada fila, e Informes lee todas las líneas de la base para cualquier rango de fechas. Con pocos datos no se nota; con el uso se va a poner lento.
 
 ### 3.2 Usuarios y seguridad
@@ -118,10 +120,10 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 ### 3.4 Repo y tests
 
 - **Falta ponerle versión al programa.** El backend dice `0.0.1-SNAPSHOT` (`pom.xml`), el frontend `0.0.0` (`package.json`) y no hay tags en git. Falta usar un mismo número en los dos, marcar cada entrega con un tag (por ejemplo `v1.0.0`) y mostrarlo en la pantalla, para saber qué versión está instalada en el servidor.
-- Hay 55 tests del backend: movimientos, concurrencia de stock, tiempo real, seguridad, usuarios y correos. **Panel y el cierre mensual no tienen tests**, Informes solo prueba el corte de los días, y el frontend tampoco.
+- Hay 61 tests del backend: movimientos, concurrencia de stock, tiempo real, seguridad, usuarios y correos. **Panel casi no tiene tests**, el cierre mensual solo prueba la lista, el cierre programado y que no se cierre otro mes, Informes solo prueba el corte de los días, y el frontend tampoco.
 - Los tests necesitan PostgreSQL en `localhost:5432` con una base `stock_test`, y algunos usan la base del `.env`. Testcontainers está en el `pom.xml` pero no se usa; serviría para que corran solos, también en CI.
 - `backend/mvnw.cmd` está en el repo pero faltan `mvnw` y `.mvn/wrapper/`: el wrapper de Maven no funciona.
-- Panel, Informes y el cierre mensual tienen la lógica en el controlador; el resto del backend usa servicios.
+- Panel e Informes tienen la lógica en el controlador; el resto del backend usa servicios.
 
 ---
 
@@ -188,7 +190,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 6.2 Acceso y seguridad
 1. ¿Hace falta registrar *quién* hizo cada movimiento? El doc lo deja fuera, pero con cuentas individuales es casi gratis.
-2. ¿Alcanza con 1 hora de sesión? Una pantalla que queda abierta pide ingresar de nuevo con el primer aviso que llega después de vencer el token.
+2. ¿Está bien que la sesión dure 10 horas? En una PC compartida queda abierta toda la jornada. Una pantalla que queda abierta pide ingresar de nuevo con el primer aviso que llega después de vencer el token.
 3. ¿El token sigue en `localStorage`? (una cookie `HttpOnly` es más segura frente a XSS, pero requiere manejar CSRF)
 
 ### 6.3 Dominio y HTTPS
@@ -224,7 +226,7 @@ El código ya tomó una posición en varias; falta confirmar que sea la correcta
 | ¿Las ventas de mostrador se registran como venta? | Sí, con canal `mostrador` |
 | ¿Cómo se valoriza un artículo sin precio de compra? | Vale 0 en el Panel y en el cierre mensual |
 | ¿Qué motivos de ajuste se permiten? | Texto libre, en la descripción |
-| ¿El cierre de mes es automático? | No, lo genera alguien desde Inventario físico |
+| ¿El cierre de mes es automático? | Si se programa un día desde Cierre mensual. Si no, lo genera alguien ahí mismo |
 | ¿Dónde se guardan las imágenes (`imagen_url`)? | Es un enlace externo; no se suben archivos y todavía no se muestran |
 | ¿Quién genera el PDF/CSV? | El navegador |
 | ¿En qué moneda están los precios? | No se guarda la moneda; la app muestra pesos uruguayos (UYU) |

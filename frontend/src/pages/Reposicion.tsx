@@ -1,9 +1,9 @@
 import {
-  Alert,
   Box,
   Button,
   Chip,
   FormControlLabel,
+  Link,
   Paper,
   Skeleton,
   Stack,
@@ -19,7 +19,10 @@ import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined'
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
+import { Link as RouterLink } from 'react-router'
 import { api } from '../api'
+import { rutaArticulo } from '../articulos'
+import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
 
@@ -50,9 +53,13 @@ type SugerenciaCompra = {
 
 type Columna = { label: string; align?: 'right'; detalle?: boolean; value: (item: SugerenciaCompra) => ReactNode }
 
+const enlace = ({ sku, nombre }: { sku: string; nombre: string }) => (
+  <Link component={RouterLink} to={rutaArticulo(sku)} state={{ volver: '/reposicion' }}>{nombre}</Link>
+)
+
 const COLUMNAS: Columna[] = [
   { label: 'Código', value: (item) => item.sku },
-  { label: 'Artículo', value: (item) => item.nombre },
+  { label: 'Artículo', value: (item) => enlace(item) },
   { label: 'Proveedor', value: (item) => item.proveedor },
   { label: 'Quedan', align: 'right', value: (item) => item.stockActual },
   { label: 'Comprar', align: 'right', value: (item) => <strong>{item.cantidadComprar}</strong> },
@@ -77,7 +84,7 @@ export default function Reposicion() {
 
   function descargarCsv() {
     const rows = [
-      ['SKU', 'Artículo', 'Marca', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad sugerida'],
+      ['Código', 'Artículo', 'Marca', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad sugerida'],
       ...(alertas.data ?? []).map((item) => [
         item.sku, item.nombre, item.marca ?? '',
         item.tipo === 'SIN_STOCK' ? 'Sin stock' : 'Stock bajo',
@@ -94,7 +101,7 @@ export default function Reposicion() {
   }
 
   if (alertas.isError || sugerencias.isError) {
-    return <Alert severity="error">No se pudieron cargar las alarmas de reposición.</Alert>
+    return <LoadError queries={[alertas, sugerencias]}>No se pudieron cargar las alertas de reposición.</LoadError>
   }
 
   const sinStock = alertas.data?.filter((item) => item.tipo === 'SIN_STOCK').length
@@ -146,11 +153,11 @@ export default function Reposicion() {
                   />
                 </TableCell>
                 <TableCell data-label="Código">{item.sku}</TableCell>
-                <TableCell data-label="Artículo">{item.nombre}</TableCell>
+                <TableCell data-label="Artículo">{enlace(item)}</TableCell>
                 <TableCell data-label="Marca">{item.marca ?? '-'}</TableCell>
                 <TableCell data-label="Quedan" align="right">{item.stock}</TableCell>
-                <TableCell data-label="Mínimo" align="right">{item.stockMinimo}</TableCell>
-                <TableCell data-label="Faltan" align="right">{item.cantidadSugerida}</TableCell>
+                <TableCell data-label="Mínimo" align="right">{item.stockMinimo || 'Sin mínimo'}</TableCell>
+                <TableCell data-label="Faltan" align="right">{item.stockMinimo ? item.cantidadSugerida : '-'}</TableCell>
               </TableRow>
             ))}
             {alertas.data?.length === 0 && (
