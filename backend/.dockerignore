@@ -13,6 +13,7 @@ keys/
 .claude/
 .vscode/
 *.iml
+mvnw
 mvnw.cmd
 .mvn/
 

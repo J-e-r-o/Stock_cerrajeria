@@ -21,4 +21,6 @@ public class LoginResponse {
     private String message;
 
     private boolean google;
+
+    private boolean hasPassword;
 }

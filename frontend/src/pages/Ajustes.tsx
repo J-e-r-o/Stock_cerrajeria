@@ -9,8 +9,9 @@ import LockOutlined from '@mui/icons-material/LockOutlined'
 import SettingsBrightnessOutlined from '@mui/icons-material/SettingsBrightnessOutlined'
 import PaletteOutlined from '@mui/icons-material/PaletteOutlined'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useOutletContext } from 'react-router'
+import { version } from '../../package.json'
 import { api } from '../api'
 import FormDialog from '../FormDialog'
 import PageHeader from '../PageHeader'
@@ -18,6 +19,7 @@ import { getSession, saveSession, type Session } from '../auth'
 import GoogleButton from '../GoogleButton'
 import GoogleLogo from '../GoogleLogo'
 import NewPasswordFields from '../NewPasswordFields'
+import PasswordToggle from '../PasswordToggle'
 import { toast } from '../toast'
 import { useGoogle } from '../useGoogle'
 import { useThemeMode } from '../useThemeMode'
@@ -27,11 +29,9 @@ function useSaveUser(onSaved: () => void, path = '/api/v1/user/me') {
   const setSession = useOutletContext<(session: Session) => void>()
   return useMutation({
     mutationFn: (body: object) => api<Session>(path, { method: 'PUT', body: JSON.stringify(body) }),
-    onSuccess: ({ token, name, email, google }) => {
+    onSuccess: (session) => {
       // The previous token stops working when the password or the Google account change
-      const session = { token, name, email, google }
-      saveSession(session)
-      setSession(session)
+      setSession(saveSession(session))
       queryClient.invalidateQueries({ queryKey: ['usuarios'] })
       onSaved()
     },
@@ -57,6 +57,7 @@ export default function Ajustes() {
   })
   const clientId = useGoogle()
   const connected = getSession()?.google ?? false
+  const sinClave = getSession()?.hasPassword === false
   const { mode, changeMode } = useThemeMode()
   const save = useSaveUser(() => { setSavedName(name); toast('Nombre actualizado') })
 
@@ -107,8 +108,8 @@ export default function Ajustes() {
           <Opcion
             icon={<LockOutlined />}
             title="Contraseña"
-            description="Al cambiarla se cierran tus sesiones en otros dispositivos."
-            action={<Button variant="outlined" onClick={() => setOpen('password')}>Cambiar contraseña</Button>}
+            description={sinClave ? 'Puedes crear una para entrar sin Google.' : 'Al cambiarla se cierran tus sesiones en otros dispositivos.'}
+            action={<Button variant="outlined" onClick={() => setOpen('password')}>{sinClave ? 'Crear contraseña' : 'Cambiar contraseña'}</Button>}
           />
           {(clientId || connected) && (
             <>
@@ -117,9 +118,9 @@ export default function Ajustes() {
                 icon={<GoogleLogo />}
                 title="Google"
                 chip={connected && <Chip size="small" variant="outlined" color="success" label="Conectado" />}
-                description={connected ? 'Podés entrar con Google o con tu contraseña.' : 'Conectá tu cuenta para entrar sin escribir la contraseña.'}
+                description={sinClave ? 'Entrás con Google. Para desconectarlo, primero creá una contraseña.' : connected ? 'Podés entrar con Google o con tu contraseña.' : 'Conectá tu cuenta para entrar sin escribir la contraseña.'}
                 action={
-                  <Button variant="outlined" color={connected ? 'error' : 'primary'} onClick={() => setOpen('google')}>
+                  <Button variant="outlined" color={connected ? 'error' : 'primary'} disabled={sinClave} onClick={() => setOpen('google')}>
                     {connected ? 'Desconectar Google' : 'Conectar con Google'}
                   </Button>
                 }
@@ -149,6 +150,7 @@ export default function Ajustes() {
             }
           />
         </Paper>
+        <Typography variant="body2" color="textSecondary" align="center">Versión {version}</Typography>
       </Stack>
 
       <FormDialog open={open === 'email'} onClose={() => setOpen(null)} fullWidth maxWidth="xs">
@@ -160,7 +162,7 @@ export default function Ajustes() {
       <FormDialog open={open === 'password'} onClose={() => setOpen(null)} fullWidth maxWidth="xs">
         <PasswordForm
           onCancel={() => setOpen(null)}
-          onSaved={() => { setOpen(null); toast('Contraseña actualizada') }}
+          onSaved={() => { setOpen(null); toast('Contraseña guardada') }}
         />
       </FormDialog>
       <FormDialog open={open === 'google'} onClose={() => setOpen(null)} fullWidth maxWidth="xs">
@@ -198,53 +200,102 @@ function Opcion({ icon, title, chip, description, action }: {
   )
 }
 
+/** A user without a password confirms with Google, whose button also sends the form. */
+function useConfirmarConGoogle() {
+  // Fixed while the dialog closes, when the session already changed
+  const [conGoogle] = useState(() => getSession()?.hasPassword === false)
+  const formRef = useRef<HTMLFormElement>(null)
+  const credential = useRef('')
+  const enviar = useCallback((value: string) => {
+    credential.current = value
+    // Validates like the button of a form
+    formRef.current?.requestSubmit()
+  }, [])
+  return { conGoogle, formRef, credential, enviar }
+}
+
+function ConfirmarConGoogle({ loading, onCredential }: { loading: boolean; onCredential: (credential: string) => void }) {
+  const clientId = useGoogle()
+  return (
+    <>
+      <Typography variant="body2" color="textSecondary">
+        {clientId ? 'Para guardar, confirmá con la cuenta de Google que tenés conectada.' : 'No se pudo conectar con Google. Probá de nuevo en un rato.'}
+      </Typography>
+      {loading ? <Button loading fullWidth>Guardando</Button> : clientId && <GoogleButton clientId={clientId} onCredential={onCredential} />}
+    </>
+  )
+}
+
 function EmailForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
   const save = useSaveUser(onSaved)
+  const { conGoogle, formRef, credential, enviar } = useConfirmarConGoogle()
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    // Enter in a field, before choosing the account
+    if (conGoogle && !credential.current) return
     const form = new FormData(event.currentTarget)
-    save.mutate({ email: form.get('email'), currentPassword: form.get('currentPassword') })
+    save.mutate({ email: form.get('email'), ...(conGoogle ? { googleCredential: credential.current } : { currentPassword: form.get('currentPassword') }) })
   }
 
   return (
-    <Box component="form" onSubmit={submit}>
+    <Box component="form" ref={formRef} onSubmit={submit}>
       <DialogTitle>Cambiar email</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           <TextField name="email" label="Email nuevo" type="email" required autoFocus autoComplete="email" helperText="Te mandamos un correo ahí para confirmarlo." />
-          <TextField name="currentPassword" label="Contraseña actual" type="password" required autoComplete="current-password" />
+          {conGoogle
+            ? <ConfirmarConGoogle loading={save.isPending} onCredential={enviar} />
+            : <ContrasenaActual />}
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel}>Cancelar</Button>
-        <Button type="submit" variant="contained" loading={save.isPending}>Enviar correo</Button>
+        {!conGoogle && <Button type="submit" variant="contained" loading={save.isPending}>Enviar correo</Button>}
       </DialogActions>
     </Box>
   )
 }
 
+function ContrasenaActual({ autoFocus }: { autoFocus?: boolean }) {
+  const [show, setShow] = useState(false)
+  return (
+    <TextField
+      name="currentPassword"
+      label="Contraseña actual"
+      type={show ? 'text' : 'password'}
+      required
+      autoFocus={autoFocus}
+      autoComplete="current-password"
+      slotProps={{ input: { endAdornment: <PasswordToggle show={show} onToggle={() => setShow((v) => !v)} /> } }}
+    />
+  )
+}
+
 function PasswordForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
   const save = useSaveUser(onSaved)
+  const { conGoogle, formRef, credential, enviar } = useConfirmarConGoogle()
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (conGoogle && !credential.current) return
     const form = new FormData(event.currentTarget)
-    save.mutate({ currentPassword: form.get('currentPassword'), password: form.get('password') })
+    save.mutate({ password: form.get('password'), ...(conGoogle ? { googleCredential: credential.current } : { currentPassword: form.get('currentPassword') }) })
   }
 
   return (
-    <Box component="form" onSubmit={submit}>
-      <DialogTitle>Cambiar contraseña</DialogTitle>
+    <Box component="form" ref={formRef} onSubmit={submit}>
+      <DialogTitle>{conGoogle ? 'Crear contraseña' : 'Cambiar contraseña'}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField name="currentPassword" label="Contraseña actual" type="password" required autoFocus autoComplete="current-password" />
+          {!conGoogle && <ContrasenaActual autoFocus />}
           <NewPasswordFields />
+          {conGoogle && <ConfirmarConGoogle loading={save.isPending} onCredential={enviar} />}
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel}>Cancelar</Button>
-        <Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button>
+        {!conGoogle && <Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button>}
       </DialogActions>
     </Box>
   )
@@ -276,7 +327,7 @@ function GoogleForm({ clientId, onCancel, onSaved }: {
           </Typography>
           {choosing
             ? <GoogleButton clientId={clientId} onCredential={setCredential} />
-            : <TextField name="currentPassword" label="Contraseña actual" type="password" required autoFocus autoComplete="current-password" />}
+            : <ContrasenaActual autoFocus />}
         </Stack>
       </DialogContent>
       <DialogActions>

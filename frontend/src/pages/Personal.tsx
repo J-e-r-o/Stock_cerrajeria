@@ -111,7 +111,7 @@ export default function Personal() {
             <Stack spacing={2} sx={{ mt: 1 }}>
               <TextField name="name" label="Nombre" required autoComplete="off" defaultValue={editing?.name ?? ''} />
               <TextField name="email" label="Email" type="email" required autoComplete="off" defaultValue={editing?.email ?? ''} />
-              {!editing && <Typography variant="body2" color="textSecondary">Le va a llegar un correo para elegir su contraseña.</Typography>}
+              {!editing && <Typography variant="body2" color="textSecondary">Le va a llegar un correo para activar su cuenta.</Typography>}
             </Stack>
           </DialogContent>
           <DialogActions>
@@ -137,7 +137,7 @@ export default function Personal() {
         onClose={() => setDisconnecting(null)}
         onConfirm={() => disconnecting && disconnect.mutate(disconnecting)}
       >
-        ¿Desconectar el Google de {disconnecting?.name}? Se cierran sus sesiones y va a entrar con su contraseña.
+        ¿Desconectar el Google de {disconnecting?.name}? Se cierran sus sesiones y va a entrar con su contraseña. Si no tiene, la crea desde «¿Olvidaste tu contraseña?».
       </ConfirmDialog>
     </>
   )

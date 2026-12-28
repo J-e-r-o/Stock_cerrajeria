@@ -37,4 +37,8 @@ public class MovimientoLinea {
 
     @Column(name = "precio_unitario", precision = 12, scale = 2)
     private BigDecimal precioUnitario;
+
+    /** What it cost in dollars. precioUnitario is always in pesos, also in these. */
+    @Column(name = "precio_dolares", precision = 12, scale = 2)
+    private BigDecimal precioDolares;
 }

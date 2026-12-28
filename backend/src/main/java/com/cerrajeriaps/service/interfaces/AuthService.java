@@ -1,5 +1,6 @@
 package com.cerrajeriaps.service.interfaces;
 
+import com.cerrajeriaps.dto.request.AcceptGoogleRequest;
 import com.cerrajeriaps.dto.request.LoginRequest;
 import com.cerrajeriaps.dto.request.ResetPasswordRequest;
 import com.cerrajeriaps.dto.request.SetupRequest;
@@ -17,8 +18,11 @@ public interface AuthService {
 
     void forgotPassword(String email);
 
-    /** Fails when the link sent by mail expired or was already used. */
-    void checkPasswordLink(String token);
+    /** True when it is an invitation, which also accepts Google. Fails when the link expired or was already used. */
+    boolean checkPasswordLink(String token);
+
+    /** From the invitation: connects any Google account instead of choosing a password, and enters. */
+    LoginResponse acceptWithGoogle(AcceptGoogleRequest request);
 
     void resetPassword(ResetPasswordRequest request);
 

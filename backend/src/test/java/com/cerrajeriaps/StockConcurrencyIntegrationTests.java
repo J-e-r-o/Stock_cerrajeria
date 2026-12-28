@@ -15,6 +15,7 @@ import com.cerrajeriaps.service.interfaces.MovimientoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,9 +36,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
         "spring.datasource.username=postgres",
         "spring.datasource.password=postgres",
         "spring.datasource.driver-class-name=org.postgresql.Driver",
-        "spring.jpa.hibernate.ddl-auto=update",
+        "spring.flyway.clean-disabled=false",
         "spring.jpa.show-sql=false"
 })
+@Import(CleanDatabase.class)
 class StockConcurrencyIntegrationTests {
 
     @Autowired
@@ -105,7 +107,7 @@ class StockConcurrencyIntegrationTests {
         venta.setLineas(java.util.List.of(linea(articulo.getId(), 2)));
 
         try {
-            movimientoService.create(venta);
+            movimientoService.create(venta, "test@example.com");
             throw new AssertionError("Se esperaba stock insuficiente");
         } catch (ResponseStatusException expected) {
             assertEquals(409, expected.getStatusCode().value());
@@ -132,7 +134,7 @@ class StockConcurrencyIntegrationTests {
         venta.setCanal("mostrador");
         venta.setLineas(java.util.List.of(linea(articuloId, 1)));
         try {
-            movimientoService.create(venta);
+            movimientoService.create(venta, "test@example.com");
             successfulSales.incrementAndGet();
         } catch (ResponseStatusException ex) {
             rejectedSales.incrementAndGet();
@@ -148,14 +150,14 @@ class StockConcurrencyIntegrationTests {
         entrada.setTipo("entrada");
         entrada.setAlmacenDestinoId(almacen.getId());
         entrada.setLineas(java.util.List.of(linea(articulo.getId(), 5)));
-        movimientoService.create(entrada);
+        movimientoService.create(entrada, "test@example.com");
 
         MovimientoRequest venta = new MovimientoRequest();
         venta.setTipo("venta");
         venta.setAlmacenOrigenId(almacen.getId());
         venta.setCanal("mostrador");
         venta.setLineas(java.util.List.of(linea(articulo.getId(), 2)));
-        movimientoService.create(venta);
+        movimientoService.create(venta, "test@example.com");
 
         Integer remaining = transactions().execute(status ->
                 stockRepository.findById(new StockId(articulo.getId(), almacen.getId()))

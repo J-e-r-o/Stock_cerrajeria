@@ -1,12 +1,14 @@
-import { Alert, Button, CircularProgress } from '@mui/material'
+import { Alert, Box, Button, CircularProgress } from '@mui/material'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { FormEvent } from 'react'
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api'
-import { logout } from '../auth'
+import { logout, saveSession, type Session } from '../auth'
 import AuthCard from '../AuthCard'
+import GoogleOption from '../GoogleOption'
 import NewPasswordFields from '../NewPasswordFields'
 
+/** From the invitation or from the mail to recover the password. Only the first one also accepts Google. */
 export default function Restablecer() {
   const navigate = useNavigate()
   const token = useLocation().hash.slice(1)
@@ -14,8 +16,7 @@ export default function Restablecer() {
     queryKey: ['enlace', token],
     queryFn: async () => {
       if (!token) throw new ApiError('El enlace está incompleto. Abrilo de nuevo desde el correo.', 400)
-      await api<void>('/api/v1/auth/check-link', { method: 'POST', body: JSON.stringify({ token }) })
-      return true
+      return api<{ invitation: boolean }>('/api/v1/auth/check-link', { method: 'POST', body: JSON.stringify({ token }) })
     },
     retry: false,
     refetchOnWindowFocus: false,
@@ -24,10 +25,22 @@ export default function Restablecer() {
     mutationFn: (password: FormDataEntryValue | null) => api<void>('/api/v1/auth/reset-password', {
       method: 'POST', body: JSON.stringify({ token, password }),
     }),
+    onMutate: () => { google.reset() },
     onSuccess: () => {
       // Whoever was logged in on this browser may be someone else
       logout()
       navigate('/login', { replace: true, state: { passwordChanged: true } })
+    },
+  })
+
+  const google = useMutation({
+    mutationFn: (credential: string) => api<Session>('/api/v1/auth/accept-google', {
+      method: 'POST', body: JSON.stringify({ token, credential }),
+    }),
+    onMutate: () => { save.reset() },
+    onSuccess: (session) => {
+      saveSession(session)
+      navigate('/', { replace: true, state: { entering: true } })
     },
   })
 
@@ -36,9 +49,9 @@ export default function Restablecer() {
     save.mutate(new FormData(event.currentTarget).get('password'))
   }
 
-  const error = link.error ?? save.error
+  const error = link.error ?? save.error ?? google.error
   return (
-    <AuthCard title="Elegí tu contraseña" onSubmit={submit}>
+    <AuthCard title={link.isPending ? 'Un momento…' : link.data?.invitation ? 'Activá tu cuenta' : 'Elegí tu contraseña'} onSubmit={submit}>
       {error && (
         <Alert severity="error">
           {error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor. Probá de nuevo.'}
@@ -48,7 +61,10 @@ export default function Restablecer() {
       {link.isSuccess && (
         <>
           <NewPasswordFields />
-          <Button type="submit" variant="contained" size="large" loading={save.isPending} fullWidth>Guardar</Button>
+          <Box>
+            <Button type="submit" variant="contained" size="large" loading={save.isPending || google.isPending} fullWidth>Guardar</Button>
+            {link.data.invitation && <GoogleOption onCredential={google.mutate} />}
+          </Box>
         </>
       )}
       {error instanceof ApiError && (

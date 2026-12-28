@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.messaging.converter.StringMessageConverter;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -38,9 +39,10 @@ import static org.junit.jupiter.api.Assertions.*;
         "spring.datasource.url=jdbc:postgresql://localhost:5432/stock_test",
         "spring.datasource.username=postgres",
         "spring.datasource.password=postgres",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.flyway.clean-disabled=false",
         "spring.jpa.show-sql=false"
 })
+@Import(CleanDatabase.class)
 class StockWebSocketIntegrationTests {
 
     @Value("${local.server.port}")

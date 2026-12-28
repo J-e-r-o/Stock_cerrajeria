@@ -71,7 +71,7 @@ class SecurityConfigTest {
                 .andExpect(status().isOk());
         // Public, but closed once there are users
         mvc.perform(post("/api/v1/auth/setup").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"x\",\"name\":\"X\",\"email\":\"x@example.com\",\"password\":\"x\"}"))
+                        .content("{\"code\":\"x\",\"name\":\"X\",\"email\":\"x@example.com\",\"password\":\"una clave bien larga\"}"))
                 .andExpect(status().isConflict());
         mvc.perform(post("/api/v1/auth/confirm-setup").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"x\"}"))

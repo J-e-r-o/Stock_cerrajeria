@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
-import { buscarArticulo, rutaArticulo, type Articulo } from '../articulos'
+import { buscarArticulo, calcularFormula, rutaArticulo, sigueFormula, type Articulo } from '../articulos'
 import { getSession } from '../auth'
 import ConfirmDialog from '../ConfirmDialog'
 import { pesos } from '../format'
@@ -18,23 +18,6 @@ import { toast } from '../toast'
 import { useAgregar, usePedido, useRegreso, type Item } from '../useAgregar'
 
 export type Opcion = { id: number; nombre: string }
-
-function calcularFormula(formula: string, precioCompra: number) {
-  try {
-    const expresion = formula
-      .replace(/precioCompra|compra/gi, '__COMPRA__')
-      .replace(/__COMPRA__/gi, 'precioCompra')
-    if (!/^[0-9+\-*\/().\s_a-zA-Z]+$/.test(expresion) || /[a-zA-Z]/.test(expresion.replace(/precioCompra/g, ''))) return null
-    const resultado = Function('precioCompra', `"use strict"; return (${expresion})`)(precioCompra)
-    return Number.isFinite(resultado) && resultado >= 0 ? Number(resultado.toFixed(2)) : null
-  } catch {
-    return null
-  }
-}
-
-// Still the price of the formula, not one set by hand. One cent of margin: the API may round the other way
-const sigueFormula = (precio: string | number, calculado: number | null) =>
-  precio === '' || (calculado !== null && Math.abs(Number(precio) - calculado) < 0.015)
 
 const dosColumnas = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }
 

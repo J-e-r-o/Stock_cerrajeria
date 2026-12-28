@@ -2,9 +2,11 @@ package com.cerrajeriaps.service;
 
 import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.entity.Configuracion;
+import com.cerrajeriaps.repository.ArticuloRepository;
 import com.cerrajeriaps.repository.ConfiguracionRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -18,9 +20,11 @@ public class PriceFormulaService {
     public static final String EFECTIVO_DEFAULT = "precioCompra * 1.66";
 
     private final ConfiguracionRepository repository;
+    private final ArticuloRepository articuloRepository;
 
-    public PriceFormulaService(ConfiguracionRepository repository) {
+    public PriceFormulaService(ConfiguracionRepository repository, ArticuloRepository articuloRepository) {
         this.repository = repository;
+        this.articuloRepository = articuloRepository;
     }
 
     public String formulaTarjeta() {
@@ -31,9 +35,28 @@ public class PriceFormulaService {
         return repository.findById(EFECTIVO_KEY).map(Configuracion::getValor).orElse(EFECTIVO_DEFAULT);
     }
 
+    /** Saves the formulas and recalculates the sale prices that followed the previous ones. */
+    @Transactional
     public void save(String formulaTarjeta, String formulaEfectivo) {
         evaluate(formulaTarjeta, BigDecimal.ONE);
         evaluate(formulaEfectivo, BigDecimal.ONE);
+        String tarjetaAnterior = formulaTarjeta();
+        String efectivoAnterior = formulaEfectivo();
+        for (Articulo articulo : articuloRepository.findAll()) {
+            BigDecimal compra = articulo.getUltimoPrecioCompra();
+            if (compra == null) continue;
+            try {
+                if (followsFormula(tarjetaAnterior, compra, articulo.getPrecioVentaTarjeta())) {
+                    articulo.setPrecioVentaTarjeta(evaluate(formulaTarjeta, compra));
+                }
+                if (followsFormula(efectivoAnterior, compra, articulo.getPrecioVentaEfectivo())) {
+                    articulo.setPrecioVentaEfectivo(evaluate(formulaEfectivo, compra));
+                }
+            } catch (ResponseStatusException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La fórmula no da un precio válido para "
+                        + articulo.getNombre() + ", que se compra a " + compra);
+            }
+        }
         saveValue(TARJETA_KEY, formulaTarjeta);
         saveValue(EFECTIVO_KEY, formulaEfectivo);
     }
@@ -61,8 +84,14 @@ public class PriceFormulaService {
 
     // One cent of margin: the browser calculates it too, and may round the other way
     private boolean followsFormula(String formula, BigDecimal precioCompra, BigDecimal precioVenta) {
-        return precioVenta == null || (precioCompra != null
-                && evaluate(formula, precioCompra).subtract(precioVenta).abs().compareTo(new BigDecimal("0.01")) <= 0);
+        if (precioVenta == null) return true;
+        if (precioCompra == null) return false;
+        try {
+            return evaluate(formula, precioCompra).subtract(precioVenta).abs().compareTo(new BigDecimal("0.01")) <= 0;
+        } catch (ResponseStatusException exception) {
+            // The formula gives nothing valid for this cost, so the price was not calculated with it
+            return false;
+        }
     }
 
     public BigDecimal evaluate(String formula, BigDecimal precioCompra) {

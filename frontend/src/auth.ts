@@ -1,4 +1,5 @@
-export type Session = { token: string; name: string; email: string; google: boolean }
+// hasPassword is missing in the sessions saved before it existed: only false means that there is none
+export type Session = { token: string; name: string; email: string; google: boolean; hasPassword?: boolean }
 
 const KEY = 'session'
 
@@ -7,8 +8,11 @@ export function getSession(): Session | null {
   return raw ? JSON.parse(raw) : null
 }
 
-export function saveSession(session: Session) {
+/** Only these fields: the API answers with more. */
+export function saveSession({ token, name, email, google, hasPassword }: Session): Session {
+  const session = { token, name, email, google, hasPassword }
   localStorage.setItem(KEY, JSON.stringify(session))
+  return session
 }
 
 export function logout() {
@@ -30,10 +34,7 @@ export async function login(email: string, password: string): Promise<Session> {
   if (!res.ok) {
     throw new Error(res.status < 500 ? 'Email o contraseña incorrectos' : OFFLINE)
   }
-  const { token, name, google } = await res.json().catch(() => {
+  return saveSession(await res.json().catch(() => {
     throw new Error(OFFLINE)
-  })
-  const session = { token, name, email, google }
-  saveSession(session)
-  return session
+  }))
 }

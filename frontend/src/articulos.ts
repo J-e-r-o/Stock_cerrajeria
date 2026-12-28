@@ -17,3 +17,37 @@ export async function buscarArticulo(sku: string) {
   if (!articulo) throw new Error(`No existe el artículo ${sku}`)
   return articulo
 }
+
+/** Same operations as PriceFormulaService. Without Function() or eval: the CSP of nginx blocks them. */
+export function calcularFormula(formula: string, compra: number) {
+  const texto = formula.toLowerCase().replace(/\s+/g, '')
+  const partes = texto.match(/(precio)?compra|\d+\.?\d*|\.\d+|[-+*/()]/g) ?? []
+  if (partes.join('') !== texto) return null
+  let i = 0
+  const factor = (): number => {
+    const parte = partes[i++]
+    if (parte === '+') return factor()
+    if (parte === '-') return -factor()
+    if (parte === '(') {
+      const valor = suma()
+      return partes[i++] === ')' ? valor : NaN
+    }
+    return parte?.endsWith('compra') ? compra : Number(parte)
+  }
+  const producto = () => {
+    let valor = factor()
+    while (partes[i] === '*' || partes[i] === '/') valor = partes[i++] === '*' ? valor * factor() : valor / factor()
+    return valor
+  }
+  const suma = () => {
+    let valor = producto()
+    while (partes[i] === '+' || partes[i] === '-') valor = partes[i++] === '+' ? valor + producto() : valor - producto()
+    return valor
+  }
+  const resultado = suma()
+  return i === partes.length && Number.isFinite(resultado) && resultado >= 0 ? Number(resultado.toFixed(2)) : null
+}
+
+// Still the price of the formula, not one set by hand. One cent of margin: the API may round the other way
+export const sigueFormula = (precio: string | number, calculado: number | null) =>
+  precio === '' || (calculado !== null && Math.abs(Number(precio) - calculado) < 0.015)

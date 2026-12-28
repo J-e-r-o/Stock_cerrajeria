@@ -1,4 +1,5 @@
 const formatoPesos = new Intl.NumberFormat('es-UY', { style: 'currency', currency: 'UYU' })
+const formatoDolares = new Intl.NumberFormat('es-UY', { style: 'currency', currency: 'USD' })
 
 /** Types of movement as people read them */
 export const TIPOS: Record<string, string> = {
@@ -6,6 +7,7 @@ export const TIPOS: Record<string, string> = {
 }
 
 export const pesos = (valor: number) => formatoPesos.format(valor)
+export const dolares = (valor: number) => formatoDolares.format(valor)
 
 // Local date as YYYY-MM-DD (the Swedish format). toISOString is UTC: from 21:00 in Uruguay it gives the next day
 export const hoy = () => new Date().toLocaleDateString('sv-SE')

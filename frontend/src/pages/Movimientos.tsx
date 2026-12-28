@@ -31,7 +31,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import Buscador from '../Buscador'
 import FormDialog from '../FormDialog'
-import { pesos, TIPOS } from '../format'
+import { dolares, pesos, TIPOS } from '../format'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
@@ -44,12 +44,16 @@ type Movimiento = {
   tipo: string
   almacenOrigenId?: number
   almacenDestinoId?: number
+  clienteId?: number
   descripcion?: string
-  lineas: { articuloId: number; cantidad: number }[]
+  usuarioNombre?: string
+  usuarioEmail?: string
+  lineas: { articuloId: number; proveedorId?: number; cantidad: number; precioDolares?: number }[]
   advertencia?: string
 }
 
 type Almacen = { id: number; codigo: string; nombre: string }
+type Opcion = { id: number; nombre: string }
 type Articulo = {
   id: number; sku: string; nombre: string; estado: string
   precioVentaEfectivo?: number; precioVentaTarjeta?: number
@@ -67,12 +71,13 @@ const tipos: Record<string, Tipo> = {
   ajuste: { label: TIPOS.ajuste, ayuda: 'Conté y no coincide', icon: <FactCheckOutlined />, origen: '¿En qué almacén contaste?' },
 }
 
-type Linea = { key: number; articuloId?: number; cantidad: string; precio: string }
+type Linea = { key: number; articuloId?: number; proveedorId?: number; cantidad: string; precio: string }
 
 const campoArticulo = ({ key }: Linea) => `articulo-${key}`
 
 type Borrador = {
   tipo: string; almacen: { origen: string; destino: string }; pago: string; lineas: Linea[]; siguienteLinea: number
+  cliente?: number; moneda: string; cotizacion: string
   textos: Record<string, string>
 }
 
@@ -96,23 +101,29 @@ export default function Movimientos() {
     ...((creado?.campo === 'origen' || creado?.campo === 'destino') && { [creado.campo]: String(creado.id) }),
   })
   const [pago, setPago] = useState(borrador?.pago ?? 'efectivo')
+  const [cliente, setCliente] = useState(creado?.campo === 'cliente' ? creado.id : borrador?.cliente)
+  const [moneda, setMoneda] = useState(borrador?.moneda ?? 'pesos')
+  const [cotizacion, setCotizacion] = useState(borrador?.cotizacion ?? '')
   const [lineas, setLineas] = useState<Linea[]>(() => (borrador?.lineas ?? []).map((linea) =>
     creado?.campo === campoArticulo(linea) ? { ...linea, articuloId: creado.id } : linea))
   const [lineasInvalidas, setLineasInvalidas] = useState<number[]>([])
   const [siguienteLinea, setSiguienteLinea] = useState(borrador?.siguienteLinea ?? 1)
   const agregar = useAgregar((): Borrador => ({
-    tipo: tipoSeleccionado, almacen, pago, lineas, siguienteLinea,
+    tipo: tipoSeleccionado, almacen, pago, lineas, siguienteLinea, cliente, moneda, cotizacion,
     textos: Object.fromEntries(new FormData(form.current!)) as Record<string, string>,
   }))
   const movimientos = useQuery({ queryKey: ['movimientos'], queryFn: () => api<Movimiento[]>('/api/v1/movimientos') })
   const almacenes = useQuery({ queryKey: ['almacenes'], queryFn: () => api<Almacen[]>('/api/v1/almacenes') })
   const articulos = useQuery({ queryKey: ['articulos'], queryFn: () => api<Articulo[]>('/api/v1/articulos') })
 
+  const clientes = useQuery({ queryKey: ['clientes'], queryFn: () => api<Opcion[]>('/api/v1/clientes') })
+  const proveedores = useQuery({ queryKey: ['proveedores'], queryFn: () => api<Opcion[]>('/api/v1/proveedores') })
   const stock = useQuery({ queryKey: ['stock'], queryFn: () => api<Stock[]>('/api/v1/stock') })
   const inactivos = articulos.data?.filter(({ estado }) => estado === 'inactivo').map(({ id }) => id)
   const opciones = articulos.data?.map(({ id, sku, nombre }) => ({ id, sku, nombre: inactivos?.includes(id) ? `${nombre} (inactivo)` : nombre }))
   const tipoActual: Tipo | undefined = tipos[tipoSeleccionado]
   // An ajuste can find that nothing is left
+  const enDolares = tipoSeleccionado === 'entrada' && moneda === 'dolares'
   const minimo = tipoSeleccionado === 'ajuste' ? 0 : 1
   const cantidadValida = ({ cantidad }: Linea) => cantidad !== '' && Number.isInteger(Number(cantidad)) && Number(cantidad) >= minimo
 
@@ -120,6 +131,7 @@ export default function Movimientos() {
   const nombreAlmacen = (id?: number) =>
     id == null ? '-' : almacenes.data?.find((almacen) => almacen.id === id)?.nombre ?? id
   const nombreArticulo = (id: number) => articulos.data?.find((articulo) => articulo.id === id)?.nombre ?? `Artículo ${id}`
+  const nombreDe = (opciones: Opcion[] | undefined, id: number) => opciones?.find((opcion) => opcion.id === id)?.nombre
 
   const precioVenta = (articulo?: Articulo | null) =>
     (pago === 'tarjeta' ? articulo?.precioVentaTarjeta : articulo?.precioVentaEfectivo) ?? undefined
@@ -167,6 +179,9 @@ export default function Movimientos() {
     setTipoSeleccionado('')
     setAlmacen({ origen: inicial, destino: inicial })
     setPago('efectivo')
+    setCliente(undefined)
+    setMoneda('pesos')
+    setCotizacion('')
     setLineas([{ key: siguienteLinea, cantidad: '1', precio: '' }])
     setSiguienteLinea((actual) => actual + 1)
     setLineasInvalidas([])
@@ -193,11 +208,14 @@ export default function Movimientos() {
       tipo,
       almacenOrigenId: origen ? Number(almacen.origen) : undefined,
       almacenDestinoId: destino ? Number(almacen.destino) : undefined,
+      clienteId: tipo === 'venta' ? cliente : undefined,
+      cotizacionDolar: enDolares ? Number(cotizacion) : undefined,
       canal,
       nroOrden,
       descripcion: form.get('descripcion') || undefined,
-      lineas: lineas.map(({ articuloId, cantidad, precio }) => ({
+      lineas: lineas.map(({ articuloId, proveedorId, cantidad, precio }) => ({
         articuloId,
+        proveedorId: tipo === 'entrada' ? proveedorId : undefined,
         cantidad: Number(cantidad),
         precioUnitario: tipo === 'venta' ? precioVenta(articulos.data?.find(({ id }) => id === articuloId))
           : tipo === 'entrada' && precio !== '' ? Number(precio) : undefined,
@@ -250,6 +268,18 @@ export default function Movimientos() {
                       <MenuItem value="tarjeta">Tarjeta</MenuItem>
                     </TextField>
                   )}
+                  {tipoSeleccionado === 'entrada' && (
+                    <TextField label="¿En qué moneda pagaste?" select value={moneda} onChange={(event) => setMoneda(event.target.value)}>
+                      <MenuItem value="pesos">Pesos</MenuItem>
+                      <MenuItem value="dolares">Dólares</MenuItem>
+                    </TextField>
+                  )}
+                  {enDolares && (
+                    <TextField label="Cotización del dólar" type="number" required value={cotizacion}
+                      onChange={(event) => setCotizacion(event.target.value)}
+                      helperText="Cuántos pesos por dólar"
+                      slotProps={{ htmlInput: { min: 0.0001, max: 999999, step: 0.0001 } }} />
+                  )}
                 </Box>
                 <Typography variant="body2" sx={{ mb: 1 }}>Productos</Typography>
                 <Box sx={{ display: 'grid', gap: 1.5, mb: 2 }}>
@@ -277,7 +307,8 @@ export default function Movimientos() {
                           deshabilitadas={inactivos}
                           value={linea.articuloId ? [linea.articuloId] : []}
                           onChange={([articuloId]) => {
-                            cambiar({ articuloId })
+                            // Each article has its own suppliers
+                            cambiar({ articuloId, proveedorId: undefined })
                             setLineasInvalidas((actual) => actual.filter((key) => key !== linea.key))
                           }}
                           agregar={agregar('articulo', campoArticulo(linea))}
@@ -297,7 +328,8 @@ export default function Movimientos() {
                         />
                         {tipoSeleccionado === 'entrada' && (
                           <TextField
-                            label="Costo c/u"
+                            label={enDolares ? 'Costo c/u (US$)' : 'Costo c/u'}
+                            helperText={enDolares && cotizacion && linea.precio ? pesos(Number(linea.precio) * Number(cotizacion)) : undefined}
                             type="number"
                             value={linea.precio}
                             slotProps={{ htmlInput: { min: 0, step: '0.01' } }}
@@ -312,6 +344,10 @@ export default function Movimientos() {
                         >
                           <DeleteOutlined />
                         </IconButton>
+                        {tipoSeleccionado === 'entrada' && linea.articuloId && (
+                          <Proveedor articuloId={linea.articuloId} proveedores={proveedores.data} value={linea.proveedorId}
+                            onChange={(proveedorId) => cambiar({ proveedorId })} />
+                        )}
                       </Box>
                     )
                   })}
@@ -339,6 +375,8 @@ export default function Movimientos() {
                         <MenuItem value="mercado_libre">Mercado Libre</MenuItem>
                         <MenuItem value="shopify">Shopify</MenuItem>
                       </TextField>
+                      <Buscador label="Cliente (opcional)" options={clientes.data} value={cliente ? [cliente] : []}
+                        onChange={([id]) => setCliente(id)} agregar={agregar('cliente', 'cliente')} />
                       <TextField name="nroOrden" label="N.º de orden (opcional)" defaultValue={borrador?.textos.nroOrden} />
                     </>
                   )}
@@ -356,7 +394,7 @@ export default function Movimientos() {
         </Box>
       </FormDialog>
 
-      <LoadError queries={[movimientos, almacenes, articulos]}>No se pudieron cargar los movimientos.</LoadError>
+      <LoadError queries={[movimientos, almacenes, articulos, clientes, proveedores]}>No se pudieron cargar los movimientos.</LoadError>
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
         <Table>
           <TableHead>
@@ -366,18 +404,29 @@ export default function Movimientos() {
               <TableCell>Productos</TableCell>
               <TableCell>Almacén</TableCell>
               <TableCell>Nota</TableCell>
+              <TableCell>Quién</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {movimientos.isLoading || almacenes.isLoading || articulos.isLoading ? <TableSkeleton columns={5} height={24} /> : recientes?.map((movimiento) => (
+            {movimientos.isLoading || almacenes.isLoading || articulos.isLoading ? <TableSkeleton columns={6} height={24} /> : recientes?.map((movimiento) => (
               <TableRow key={movimiento.id}>
                 <TableCell data-label="Fecha">{new Date(movimiento.fecha).toLocaleString('es-UY', { dateStyle: 'short', timeStyle: 'short' })}</TableCell>
-                <TableCell data-label="Qué pasó"><Chip size="small" label={tipos[movimiento.tipo]?.label ?? movimiento.tipo} /></TableCell>
+                <TableCell data-label="Qué pasó">
+                  <Chip size="small" label={tipos[movimiento.tipo]?.label ?? movimiento.tipo} />
+                  {movimiento.clienteId != null && (
+                    <Typography variant="body2" color="textSecondary">{nombreDe(clientes.data, movimiento.clienteId)}</Typography>
+                  )}
+                </TableCell>
                 <TableCell data-label="Productos">
                   <Box>
-                    {movimiento.lineas.map(({ articuloId, cantidad }) => (
+                    {movimiento.lineas.map(({ articuloId, proveedorId, cantidad, precioDolares }) => (
                       <div key={articuloId}>
                         {movimiento.tipo === 'ajuste' ? `${nombreArticulo(articuloId)}: se contaron ${cantidad}` : `${cantidad} × ${nombreArticulo(articuloId)}`}
+                        {(precioDolares != null || proveedorId != null) && (
+                          <Typography variant="body2" color="textSecondary">
+                            {[precioDolares != null && `${dolares(precioDolares)} c/u`, proveedorId != null && nombreDe(proveedores.data, proveedorId)].filter(Boolean).join(' · ')}
+                          </Typography>
+                        )}
                       </div>
                     ))}
                   </Box>
@@ -388,14 +437,38 @@ export default function Movimientos() {
                     : nombreAlmacen(movimiento.almacenOrigenId ?? movimiento.almacenDestinoId)}
                 </TableCell>
                 <TableCell data-label="Nota">{movimiento.descripcion ?? '-'}</TableCell>
+                <TableCell data-label="Quién" title={movimiento.usuarioEmail}>{movimiento.usuarioNombre ?? '-'}</TableCell>
               </TableRow>
             ))}
             {movimientos.data?.length === 0 && (
-              <TableRow><TableCell colSpan={5} align="center">Todavía no hay movimientos.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={6} align="center">Todavía no hay movimientos.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
       </Paper>
     </>
+  )
+}
+
+/** Who it was bought from. The API only accepts the suppliers of the article. */
+function Proveedor({ articuloId, proveedores, value, onChange }: {
+  articuloId: number; proveedores?: Opcion[]; value?: number; onChange: (id?: number) => void
+}) {
+  const propios = useQuery({
+    queryKey: ['articulo-proveedores', articuloId],
+    queryFn: () => api<{ proveedorId: number }[]>(`/api/v1/articulos/${articuloId}/proveedores`),
+  })
+  return (
+    <Buscador
+      label="Proveedor (opcional)"
+      size="small"
+      sx={{ gridColumn: '1 / -1', my: 1 }}
+      options={propios.data && proveedores?.filter(({ id }) => propios.data.some(({ proveedorId }) => proveedorId === id))}
+      value={value ? [value] : []}
+      onChange={([id]) => onChange(id)}
+      error={propios.isError}
+      helperText={propios.isError ? 'No se pudieron cargar los proveedores.'
+        : propios.data?.length === 0 ? 'Este artículo no tiene proveedores. Se agregan al editarlo, en Inventario.' : undefined}
+    />
   )
 }

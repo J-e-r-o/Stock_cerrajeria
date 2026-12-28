@@ -22,7 +22,7 @@ type Categoria = { id:number; codigo:string; nombre:string; categoriaPadreId?:nu
 type Cliente = { id:number; nombre:string; email?:string; estado:string }
 
 const tabs = ['Almacenes', 'Proveedores', 'Categorías', 'Clientes']
-const items: Item[] = ['almacen', 'proveedor', 'categoria']
+const items: Item[] = ['almacen', 'proveedor', 'categoria', 'cliente']
 
 /** Dialog of a new one. When another form asked for it, it starts open and closing it goes back there. */
 function useDialogo() {
@@ -145,18 +145,18 @@ function CategoriasCrud() {
 }
 
 function ClientesCrud() {
-  const qc=useQueryClient(); const [editing,setEditing]=useState<Cliente|null>(null); const [open,setOpen]=useState(false)
+  const qc=useQueryClient(); const [editing,setEditing]=useState<Cliente|null>(null); const {open,abrir,cerrar,nombre}=useDialogo()
   const query=useQuery({queryKey:['clientes'],queryFn:()=>api<Cliente[]>('/api/v1/clientes')})
-  const save=useMutation({mutationFn:(body:Record<string,unknown>&{id?:number})=>{const {id,...payload}=body;return api<Cliente>(id?`/api/v1/clientes/${id}`:'/api/v1/clientes',{method:id?'PUT':'POST',body:JSON.stringify(payload)})},onSuccess:()=>{qc.invalidateQueries({queryKey:['clientes']});setOpen(false); toast('Cliente guardado')}})
+  const save=useMutation({mutationFn:(body:Record<string,unknown>&{id?:number})=>{const {id,...payload}=body;return api<Cliente>(id?`/api/v1/clientes/${id}`:'/api/v1/clientes',{method:id?'PUT':'POST',body:JSON.stringify(payload)})},onSuccess:({id})=>{qc.invalidateQueries({queryKey:['clientes']});cerrar(id); toast('Cliente guardado')}})
   const remove=useMutation({mutationFn:(id:number)=>api<void>(`/api/v1/clientes/${id}`,{method:'DELETE'}),onSuccess: () => { qc.invalidateQueries({queryKey:['clientes']}); toast('Cliente eliminado') }})
   function submit(event:FormEvent<HTMLFormElement>) {event.preventDefault();const form=new FormData(event.currentTarget);save.mutate({... (editing?{id:editing.id}:{}),nombre:String(form.get('nombre')),email:String(form.get('email')||''),estado:String(form.get('estado'))})}
-  return <CrudShell title="Clientes" create="Nuevo cliente" onCreate={()=>{setEditing(null);setOpen(true)}}>
-    <TableRows item="cliente" query={query} rows={query.data??[]} columns={[['Nombre',(r:Cliente)=>r.nombre],['Email',(r:Cliente)=>r.email??'-'],['Estado',(r:Cliente)=><EstadoChip estado={r.estado} />]]} onEdit={(r)=>{setEditing(r);setOpen(true)}} remove={remove} />
-    <FormDialog open={open} onClose={()=>setOpen(false)} fullWidth><Box component="form" onSubmit={submit}>
+  return <CrudShell title="Clientes" create="Nuevo cliente" onCreate={()=>{setEditing(null);abrir()}}>
+    <TableRows item="cliente" query={query} rows={query.data??[]} columns={[['Nombre',(r:Cliente)=>r.nombre],['Email',(r:Cliente)=>r.email??'-'],['Estado',(r:Cliente)=><EstadoChip estado={r.estado} />]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
+    <FormDialog open={open} onClose={()=>cerrar()} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nuevo'} cliente</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
-        <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??''}/><TextField name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
+        <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/><TextField name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
         <TextField name="estado" label="Estado" select required defaultValue={editing?.estado??'activo'}><MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem></TextField>
-      </Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancelar</Button><Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button></DialogActions>
+      </Stack></DialogContent><DialogActions><Button onClick={()=>cerrar()}>Cancelar</Button><Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button></DialogActions>
     </Box></FormDialog>
   </CrudShell>
 }

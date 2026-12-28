@@ -1,5 +1,6 @@
 package com.cerrajeriaps.controller;
 
+import com.cerrajeriaps.dto.request.AcceptGoogleRequest;
 import com.cerrajeriaps.dto.request.ForgotPasswordRequest;
 import com.cerrajeriaps.dto.request.GoogleLoginRequest;
 import com.cerrajeriaps.dto.request.LoginRequest;
@@ -56,9 +57,13 @@ public class AuthController {
 
     // POST, so the token does not end up in server logs
     @PostMapping("/check-link")
-    public ResponseEntity<Void> checkPasswordLink(@Valid @RequestBody MailLinkRequest dto){
-        authService.checkPasswordLink(dto.getToken());
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<Map<String, Boolean>> checkPasswordLink(@Valid @RequestBody MailLinkRequest dto){
+        return ResponseEntity.ok(Map.of("invitation", authService.checkPasswordLink(dto.getToken())));
+    }
+
+    @PostMapping("/accept-google")
+    public ResponseEntity<LoginResponse> acceptWithGoogle(@Valid @RequestBody AcceptGoogleRequest dto){
+        return ResponseEntity.ok(authService.acceptWithGoogle(dto));
     }
 
     @PostMapping("/reset-password")

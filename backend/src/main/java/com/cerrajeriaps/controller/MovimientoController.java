@@ -10,6 +10,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.List;
 
 @RestController
@@ -25,8 +26,8 @@ public class MovimientoController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('USER')")
-    public ResponseEntity<MovimientoResponse> create(@Valid @RequestBody MovimientoRequest request) {
-        MovimientoResponse movimiento = service.create(request);
+    public ResponseEntity<MovimientoResponse> create(@Valid @RequestBody MovimientoRequest request, Principal principal) {
+        MovimientoResponse movimiento = service.create(request, principal.getName());
         // Already committed. Only a notice, without data: each client reloads through the API with its own token
         messaging.convertAndSend("/topic/stock", "changed");
         return ResponseEntity.status(HttpStatus.CREATED).body(movimiento);

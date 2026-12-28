@@ -2,10 +2,13 @@ package com.cerrajeriaps.controller;
 
 import com.cerrajeriaps.entity.Imagen;
 import com.cerrajeriaps.repository.ImagenRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -20,13 +23,14 @@ public class ImagenController {
     // nginx rejects bodies over 1 MB. The browser shrinks the photos, so they are far smaller
     private static final int MAX_BYTES = 1_000_000;
 
+    private static final Logger log = LoggerFactory.getLogger(ImagenController.class);
+
     private final ImagenRepository repository;
 
     public ImagenController(ImagenRepository repository) {
         this.repository = repository;
     }
 
-    // shortcut: a photo stays saved when its article changes it or is never saved, delete the unused ones if the table grows
     @PostMapping(consumes = MediaType.IMAGE_JPEG_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ImagenResponse create(InputStream body) throws IOException {
@@ -52,6 +56,13 @@ public class ImagenController {
                         .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable())
                         .body(imagen.getDatos()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Imagen no encontrada"));
+    }
+
+    /** Every night, the photos of articles that changed them or were never saved. */
+    @Scheduled(cron = "0 30 3 * * *", zone = "America/Montevideo")
+    public void deleteUnused() {
+        int borradas = repository.deleteUnused();
+        if (borradas > 0) log.info("Fotos sin uso borradas: {}", borradas);
     }
 
     public record ImagenResponse(String url) {}

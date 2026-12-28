@@ -1,9 +1,12 @@
 package com.cerrajeriaps;
 
+import com.cerrajeriaps.controller.ImagenController;
 import com.cerrajeriaps.entity.Almacen;
 import com.cerrajeriaps.entity.Articulo;
+import com.cerrajeriaps.entity.Imagen;
 import com.cerrajeriaps.repository.AlmacenRepository;
 import com.cerrajeriaps.repository.ArticuloRepository;
+import com.cerrajeriaps.repository.ImagenRepository;
 import com.cerrajeriaps.repository.StockMensualRepository;
 import com.cerrajeriaps.repository.UserRepository;
 import com.cerrajeriaps.service.CierreMensualService;
@@ -19,7 +22,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
@@ -29,6 +34,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 
 import java.time.LocalDate;
@@ -56,9 +62,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.username=postgres",
         "spring.datasource.password=postgres",
         "spring.datasource.driver-class-name=org.postgresql.Driver",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.flyway.clean-disabled=false",
         "spring.jpa.show-sql=false"
 })
+@Import(CleanDatabase.class)
 class ApiIntegrationTests {
 
     @Autowired
@@ -75,6 +82,12 @@ class ApiIntegrationTests {
     private CierreMensualService cierreMensualService;
     @Autowired
     private ScheduledTaskHolder scheduledTasks;
+    @Autowired
+    private ImagenController imagenController;
+    @Autowired
+    private ImagenRepository imagenRepository;
+    @Autowired
+    private JdbcTemplate jdbc;
     @MockitoBean
     private JavaMailSender mailSender;
     @MockitoBean
@@ -268,6 +281,98 @@ class ApiIntegrationTests {
         assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
     }
 
+    @Test
+    void onlyOldPhotosThatNoArticleUsesAreDeleted() {
+        Imagen enUso = foto(8);
+        Imagen reciente = foto(6);
+        Imagen sinUso = foto(8);
+        Articulo articulo = new Articulo();
+        articulo.setSku("FOTO-" + System.nanoTime());
+        articulo.setNombre("Con foto");
+        articulo.setImagenUrl("https://web.test/api/v1/imagenes/" + enUso.getId());
+        articuloRepository.saveAndFlush(articulo);
+
+        imagenController.deleteUnused();
+
+        assertTrue(imagenRepository.existsById(enUso.getId()));
+        assertTrue(imagenRepository.existsById(reciente.getId()));
+        assertFalse(imagenRepository.existsById(sinUso.getId()));
+    }
+
+    private Imagen foto(int dias) {
+        Imagen imagen = new Imagen();
+        imagen.setDatos(new byte[]{1});
+        imagen = imagenRepository.saveAndFlush(imagen);
+        jdbc.update("update imagen set creada = now() - make_interval(days => ?) where id = ?", dias, imagen.getId());
+        return imagen;
+    }
+
+    @Test
+    void newFormulaRecalculatesOnlyThePricesThatFollowedThePreviousOne() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        String anteriores = getBody(token, "/api/v1/configuracion/precios");
+        Articulo articulo = new Articulo();
+        articulo.setSku("FORMULA-" + System.nanoTime());
+        articulo.setNombre("Con fórmula");
+        articulo.setUltimoPrecioCompra(new BigDecimal("100"));
+        articulo.setPrecioVentaEfectivo(new BigDecimal("166.00"));
+        articulo.setPrecioVentaTarjeta(new BigDecimal("250.00"));
+        Long id = articuloRepository.saveAndFlush(articulo).getId();
+
+        try {
+            putFormulas(token, "{\"formulaTarjeta\":\"compra * 3\",\"formulaEfectivo\":\"compra * 2\"}", 200);
+            articulo = articuloRepository.findById(id).orElseThrow();
+            assertEquals(new BigDecimal("200.00"), articulo.getPrecioVentaEfectivo());
+            assertEquals(new BigDecimal("250.00"), articulo.getPrecioVentaTarjeta(), "Set by hand");
+
+            // Valid for a cost of 1, but negative for this one: nothing changes
+            putFormulas(token, "{\"formulaTarjeta\":\"compra * 4\",\"formulaEfectivo\":\"50 - compra\"}", 400);
+            assertTrue(getBody(token, "/api/v1/configuracion/precios").contains("compra * 3"));
+            assertEquals(new BigDecimal("200.00"), articuloRepository.findById(id).orElseThrow().getPrecioVentaEfectivo());
+        } finally {
+            putFormulas(token, anteriores, 200);
+        }
+    }
+
+    private void putFormulas(String token, String body, int status) throws Exception {
+        mvc.perform(put("/api/v1/configuracion/precios").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(status));
+    }
+
+    @Test
+    void purchaseInDollarsIsSavedInBothCurrencies() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        Articulo articulo = new Articulo();
+        articulo.setSku("DOLAR-" + System.nanoTime());
+        articulo.setNombre("Importado");
+        articulo = articuloRepository.saveAndFlush(articulo);
+        Almacen almacen = new Almacen();
+        almacen.setCodigo("DOLAR-" + System.nanoTime());
+        almacen.setNombre("Dólares");
+        almacen = almacenRepository.saveAndFlush(almacen);
+        String body = "{\"tipo\":\"%s\",\"%s\":" + almacen.getId() + ",\"cotizacionDolar\":%s,\"lineas\":[{\"articuloId\":"
+                + articulo.getId() + ",\"cantidad\":2,\"precioUnitario\":10.55}]}";
+
+        String respuesta = mvc.perform(post("/api/v1/movimientos").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body.formatted("entrada", "almacenDestinoId", "40.1234")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertTrue(respuesta.contains("\"cotizacionDolar\":40.1234"), respuesta);
+        assertTrue(respuesta.contains("\"precioDolares\":10.55"), respuesta);
+        // 10.55 x 40.1234 = 423.30187
+        assertTrue(respuesta.contains("\"precioUnitario\":423.30"), respuesta);
+        assertEquals(new BigDecimal("423.30"),
+                articuloRepository.findById(articulo.getId()).orElseThrow().getUltimoPrecioCompra());
+
+        for (String invalido : List.of(body.formatted("venta", "almacenOrigenId", "40"),
+                body.formatted("entrada", "almacenDestinoId", "0"))) {
+            mvc.perform(post("/api/v1/movimientos").header("Authorization", token)
+                            .contentType(MediaType.APPLICATION_JSON).content(invalido))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
     private String getBody(String authorization, String url) throws Exception {
         return mvc.perform(get(url).header("Authorization", authorization))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -278,7 +383,7 @@ class ApiIntegrationTests {
         String token = login("api@test.local", "test-password");
         String email = "personal-" + System.nanoTime() + "@test.local";
         String body = """
-                {"name":"Empleado","email":"%s","password":"clave-empleado"}
+                {"name":"Empleado","email":"%s","password":"clave-del-empleado"}
                 """.formatted(email);
 
         createUser(token, body, 201);
@@ -291,29 +396,110 @@ class ApiIntegrationTests {
         assertTrue(users.contains(email));
         assertFalse(users.contains("password"));
 
-        login(email, "clave-empleado");
+        login(email, "clave-del-empleado");
+    }
+
+    @Test
+    void passwordsFollowTheNistRules() throws Exception {
+        String token = login("api@test.local", "test-password");
+        String user = "{\"name\":\"Ana Pérez\",\"email\":\"ana.debil@test.local\",\"password\":\"%s\"}";
+        for (String rechazada : List.of(
+                "catorce letras", "Contraseña 1234567", "1qaz2wsx3edc4rfv", "abcabcabcabcabc", "PasswordPassword",
+                "Cerrajería 2026!!", "ana perez 12345", "Pérez1234567890", "ana.debil@test.local")) {
+            createUser(token, user.formatted(rechazada), 400);
+        }
+        updateMe(token, "{\"password\":\"123456789012345\",\"currentPassword\":\"test-password\"}", 400);
+        resetPassword("x", "contraseña", 400);
+        assertTrue(userRepository.findByEmail("ana.debil@test.local").isEmpty());
+        login("api@test.local", "test-password");
+
+        // Any character, with no mix required. Each emoji counts as one: 14 are not enough
+        createUser(token, user.formatted("🔑🚪🔒🪛🧰🔧🔩🚗🏠🌊🌞🍋🧉🐟"), 400);
+        createUser(token, user.formatted("el mate está frío hoy"), 201);
+        // The accents sent as separate characters are the same password
+        login("ana.debil@test.local", java.text.Normalizer.normalize("el mate está frío hoy", java.text.Normalizer.Form.NFD));
+    }
+
+    @Test
+    void passwordIsBlockedAfterAHundredFailuresUntilItIsChangedByMail() throws Exception {
+        String email = "bloqueo-" + System.nanoTime() + "@test.local";
+        createUser(login("api@test.local", "test-password"),
+                "{\"name\":\"Teo\",\"email\":\"%s\",\"password\":\"una frase bien larga\"}".formatted(email), 201);
+        String entrar = "{\"email\":\"" + email + "\",\"password\":\"%s\"}";
+        String sesion = login(email, "una frase bien larga");
+
+        // Entering starts the count again
+        jdbc.update("update users set failed_passwords = 98 where email = ?", email);
+        postAuth("login", entrar.formatted("equivocada"), 400);
+        login(email, "una frase bien larga");
+        assertEquals(0, userRepository.findByEmail(email).orElseThrow().getFailedPasswords());
+
+        // The current password of Ajustes counts too, although its transaction is undone
+        jdbc.update("update users set failed_passwords = 98 where email = ?", email);
+        updateMe(sesion, "{\"password\":\"otra frase bien larga\",\"currentPassword\":\"equivocada\"}", 400);
+        login(email, "una frase bien larga");
+        jdbc.update("update users set failed_passwords = 99 where email = ?", email);
+        updateMe(sesion, "{\"password\":\"otra frase bien larga\",\"currentPassword\":\"equivocada\"}", 400);
+        postAuth("login", entrar.formatted("una frase bien larga"), 400);
+        updateMe(sesion, "{\"password\":\"otra frase bien larga\",\"currentPassword\":\"una frase bien larga\"}", 400);
+
+        postAuth("forgot-password", "{\"email\":\"%s\"}".formatted(email), 204);
+        resetPassword(linkToken(lastMail(1)), "otra frase bien larga", 204);
+        login(email, "otra frase bien larga");
+    }
+
+    @Test
+    void movementKeepsWhoRegisteredItAfterTheUserIsDeleted() throws Exception {
+        String admin = login("api@test.local", "test-password");
+        String email = "vendedor-" + System.nanoTime() + "@test.local";
+        createUser(admin, "{\"name\":\"Vendedor\",\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(email), 201);
+        Articulo articulo = new Articulo();
+        articulo.setSku("QUIEN-" + System.nanoTime());
+        articulo.setNombre("Artículo");
+        articulo.setStockMinimo(0);
+        articulo = articuloRepository.saveAndFlush(articulo);
+        Almacen almacen = new Almacen();
+        almacen.setCodigo("QUIEN-" + System.nanoTime());
+        almacen.setNombre("Almacén");
+        almacen = almacenRepository.saveAndFlush(almacen);
+
+        // The one in the body is ignored: it comes from the session
+        mvc.perform(post("/api/v1/movimientos")
+                        .header("Authorization", "Bearer " + login(email, "clave-larga-de-ana"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tipo":"entrada","almacenDestinoId":%d,"usuarioEmail":"otro@test.local",
+                                 "lineas":[{"articuloId":%d,"cantidad":1}]}
+                                """.formatted(almacen.getId(), articulo.getId())))
+                .andExpect(status().isCreated());
+        deleteUser(admin, userUrl(email), 204);
+
+        String movimientos = mvc.perform(get("/api/v1/movimientos").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(movimientos.contains("\"usuarioNombre\":\"Vendedor\""), movimientos);
+        assertTrue(movimientos.contains("\"usuarioEmail\":\"" + email + "\""), movimientos);
     }
 
     @Test
     void userChangesOwnNameAndPassword() throws Exception {
         String email = "ajustes-" + System.nanoTime() + "@test.local";
         createUser(login("api@test.local", "test-password"), """
-                {"name":"Antes","email":"%s","password":"clave-vieja"}
+                {"name":"Antes","email":"%s","password":"clave-larga-vieja"}
                 """.formatted(email), 201);
-        String token = login(email, "clave-vieja");
+        String token = login(email, "clave-larga-vieja");
 
         assertTrue(updateMe(token, "{\"name\":\"Despues\"}", 200).contains("Despues"));
-        login(email, "clave-vieja");
+        login(email, "clave-larga-vieja");
 
         updateMe(token, "{\"name\":\" \"}", 400);
-        updateMe(token, "{\"password\":\"clave-nueva\"}", 400);
-        updateMe(token, "{\"password\":\"clave-nueva\",\"currentPassword\":\"otra\"}", 400);
+        updateMe(token, "{\"password\":\"clave-larga-nueva\"}", 400);
+        updateMe(token, "{\"password\":\"clave-larga-nueva\",\"currentPassword\":\"otra\"}", 400);
         String newToken = tokenFrom(updateMe(token,
-                "{\"password\":\"clave-nueva\",\"currentPassword\":\"clave-vieja\"}", 200));
+                "{\"password\":\"clave-larga-nueva\",\"currentPassword\":\"clave-larga-vieja\"}", 200));
 
         updateMe(token, "{\"name\":\"Sesion vieja\"}", 401);
         updateMe(newToken, "{\"name\":\"Sesion nueva\"}", 200);
-        login(email, "clave-nueva");
+        login(email, "clave-larga-nueva");
     }
 
     @Test
@@ -321,31 +507,31 @@ class ApiIntegrationTests {
         String email = "correo-" + System.nanoTime() + "@test.local";
         String newEmail = "nuevo-" + email;
         createUser(login("api@test.local", "test-password"), """
-                {"name":"Ana","email":"%s","password":"clave"}
+                {"name":"Ana","email":"%s","password":"clave-larga-de-ana"}
                 """.formatted(email), 201);
-        String session = login(email, "clave");
+        String session = login(email, "clave-larga-de-ana");
         String change = "{\"email\":\"%s\",\"currentPassword\":\"%s\"}";
 
         updateMe(session, "{\"email\":\"%s\"}".formatted(newEmail), 400);
         updateMe(session, change.formatted(newEmail, "otra"), 400);
-        updateMe(session, change.formatted(email, "clave"), 400);
-        updateMe(session, change.formatted("api@test.local", "clave"), 400);
-        updateMe(session, change.formatted("no-es-un-email", "clave"), 400);
+        updateMe(session, change.formatted(email, "clave-larga-de-ana"), 400);
+        updateMe(session, change.formatted("api@test.local", "clave-larga-de-ana"), 400);
+        updateMe(session, change.formatted("no-es-un-email", "clave-larga-de-ana"), 400);
 
         // Cancelled from Ajustes: neither link does anything afterwards
-        updateMe(session, change.formatted(newEmail, "clave"), 200);
+        updateMe(session, change.formatted(newEmail, "clave-larga-de-ana"), 200);
         List<MimeMessage> mails = mails(2);
         assertEquals(newEmail, mails.get(0).getAllRecipients()[0].toString());
         assertEquals(email, mails.get(1).getAllRecipients()[0].toString());
         String confirm = linkToken(html(mails.get(0)), "confirmar-email");
         String cancel = linkToken(html(mails.get(1)), "cancelar-email");
-        login(email, "clave");
+        login(email, "clave-larga-de-ana");
         deleteUser(session, "/api/v1/user/me/email", 204);
         emailLink("confirm-email", confirm, 400);
         emailLink("cancel-email", cancel, 400);
 
         // Each link only does its own thing, and none of them is a session
-        updateMe(session, change.formatted(newEmail, "clave"), 200);
+        updateMe(session, change.formatted(newEmail, "clave-larga-de-ana"), 200);
         mails = mails(4);
         confirm = linkToken(html(mails.get(2)), "confirmar-email");
         cancel = linkToken(html(mails.get(3)), "cancelar-email");
@@ -353,17 +539,17 @@ class ApiIntegrationTests {
         emailLink("cancel-email", confirm, 400);
         emailLink("confirm-email", session, 400);
         updateMe(confirm, "{\"name\":\"No es una sesion\"}", 401);
-        resetPassword(confirm, "otra", 400);
+        resetPassword(confirm, "otra-clave-larga", 400);
 
         emailLink("confirm-email", confirm, 204);
         emailLink("confirm-email", confirm, 400);
         updateMe(session, "{\"name\":\"Sesion vieja\"}", 401);
-        login(newEmail, "clave");
+        login(newEmail, "clave-larga-de-ana");
 
         // The previous address can still undo it
         emailLink("cancel-email", cancel, 204);
         emailLink("cancel-email", cancel, 400);
-        login(email, "clave");
+        login(email, "clave-larga-de-ana");
         failedLogin(newEmail, 400);
     }
 
@@ -371,11 +557,11 @@ class ApiIntegrationTests {
     void emailChangeIsNotKeptWhenItsMailFails() throws Exception {
         String email = "falla-" + System.nanoTime() + "@test.local";
         createUser(login("api@test.local", "test-password"), """
-                {"name":"Ana","email":"%s","password":"clave"}
+                {"name":"Ana","email":"%s","password":"clave-larga-de-ana"}
                 """.formatted(email), 201);
         doThrow(new MailSendException("down")).when(mailSender).send(any(MimeMessage.class));
 
-        updateMe(login(email, "clave"), "{\"email\":\"nuevo-%s\",\"currentPassword\":\"clave\"}".formatted(email), 502);
+        updateMe(login(email, "clave-larga-de-ana"), "{\"email\":\"nuevo-%s\",\"currentPassword\":\"clave-larga-de-ana\"}".formatted(email), 502);
 
         assertNull(userRepository.findByEmail(email).orElseThrow().getPendingEmail());
     }
@@ -396,17 +582,21 @@ class ApiIntegrationTests {
         assertFalse(html.contains("{{"));
         String invitation = linkToken(html);
         updateMe(invitation, "{\"name\":\"No es una sesion\"}", 401);
-        postAuth("check-link", "{\"token\":\"%s\"}".formatted(invitation), 204);
-        resetPassword(invitation, "primera", 204);
-        resetPassword(invitation, "otra-vez", 400);
+        assertTrue(postAuth("check-link", "{\"token\":\"%s\"}".formatted(invitation), 200).contains("\"invitation\":true"));
+        resetPassword(invitation, "primera-clave-larga", 204);
+        resetPassword(invitation, "una clave por segunda vez", 400);
         postAuth("check-link", "{\"token\":\"%s\"}".formatted(invitation), 400);
-        String session = login(email, "primera");
-        resetPassword(session, "con-sesion", 400);
+        String session = login(email, "primera-clave-larga");
+        resetPassword(session, "una clave con la sesion", 400);
 
         postAuth("forgot-password", "{\"email\":\"nadie@test.local\"}", 204);
         postAuth("forgot-password", "{\"email\":\"%s\"}".formatted(email), 204);
-        resetPassword(linkToken(lastMail(2)), "segunda", 204);
-        login(email, "segunda");
+        // This other link only chooses a password
+        String recovery = linkToken(lastMail(2));
+        assertTrue(postAuth("check-link", "{\"token\":\"%s\"}".formatted(recovery), 200).contains("\"invitation\":false"));
+        acceptGoogle(recovery, "credencial-recuperar", 400);
+        resetPassword(recovery, "segunda-clave-larga", 204);
+        login(email, "segunda-clave-larga");
         updateMe(session, "{\"name\":\"Sesion vieja\"}", 401);
     }
 
@@ -465,9 +655,76 @@ class ApiIntegrationTests {
         postAuth("reset-password", "{\"token\":\"%s\",\"password\":\"%s\"}".formatted(token, password), expectedStatus);
     }
 
-    private void postAuth(String path, String body, int expectedStatus) throws Exception {
-        mvc.perform(post("/api/v1/auth/" + path).contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().is(expectedStatus));
+    private String postAuth(String path, String body, int expectedStatus) throws Exception {
+        return mvc.perform(post("/api/v1/auth/" + path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private String acceptGoogle(String token, String credential, int expectedStatus) throws Exception {
+        return postAuth("accept-google", "{\"token\":\"%s\",\"credential\":\"%s\"}".formatted(token, credential), expectedStatus);
+    }
+
+    @Test
+    void invitedUserEntersWithGoogleAndHasNoPassword() throws Exception {
+        when(googleService.accountId("credencial-luz")).thenReturn("google-luz");
+        when(googleService.accountId("credencial-leo")).thenReturn("google-leo");
+        String admin = login("api@test.local", "test-password");
+        String luz = "luz-" + System.nanoTime() + "@test.local";
+        String leo = "leo-" + System.nanoTime() + "@test.local";
+        createUser(admin, "{\"name\":\"Luz\",\"email\":\"%s\"}".formatted(luz), 201);
+        String invitation = linkToken(lastMail(1));
+
+        acceptGoogle("no-es-un-enlace", "credencial-luz", 400);
+        String accepted = acceptGoogle(invitation, "credencial-luz", 200);
+        assertTrue(accepted.contains("\"google\":true") && accepted.contains("\"hasPassword\":false"), accepted);
+        String session = tokenFrom(accepted);
+        updateMe(session, "{\"name\":\"Luz G\"}", 200);
+        postAuth("google", "{\"credential\":\"credencial-luz\"}", 200);
+        // The link was spent, for both ways
+        acceptGoogle(invitation, "credencial-luz", 400);
+        resetPassword(invitation, "clave-larga-de-luz-1", 400);
+
+        // Another invited user cannot take the same account, and can still accept with another one
+        createUser(admin, "{\"name\":\"Leo\",\"email\":\"%s\"}".formatted(leo), 201);
+        String otherInvitation = linkToken(lastMail(2));
+        acceptGoogle(otherInvitation, "credencial-luz", 409);
+        acceptGoogle(otherInvitation, "credencial-leo", 200);
+
+        // Without a password, the connected Google account confirms who it is
+        String password = "{\"password\":\"clave-larga-de-luz-1\",\"googleCredential\":\"%s\"}";
+        updateMe(session, "{\"password\":\"clave-larga-de-luz-1\"}", 400);
+        updateMe(session, "{\"password\":\"clave-larga-de-luz-1\",\"currentPassword\":\"cualquiera\"}", 400);
+        updateMe(session, password.formatted("credencial-leo"), 400);
+        updateMe(session, "{\"email\":\"nueva-%s\",\"googleCredential\":\"credencial-leo\"}".formatted(luz), 400);
+        updateMe(session, "{\"email\":\"nueva-%s\",\"googleCredential\":\"credencial-luz\"}".formatted(luz), 200);
+        // Disconnecting it would leave no way to enter
+        updateGoogle(session, "{\"currentPassword\":\"cualquiera\"}", 400);
+
+        String created = updateMe(session, password.formatted("credencial-luz"), 200);
+        assertTrue(created.contains("\"hasPassword\":true"), created);
+        session = tokenFrom(created);
+        login(luz, "clave-larga-de-luz-1");
+        // From then on, only the password confirms
+        updateMe(session, "{\"password\":\"clave-larga-de-luz-2\",\"googleCredential\":\"credencial-luz\"}", 400);
+        updateGoogle(session, "{\"currentPassword\":\"clave-larga-de-luz-1\"}", 200);
+    }
+
+    @Test
+    void userWithoutPasswordRecoversAccessByMail() throws Exception {
+        when(googleService.accountId("credencial-sol")).thenReturn("google-sol");
+        String admin = login("api@test.local", "test-password");
+        String email = "sol-" + System.nanoTime() + "@test.local";
+        createUser(admin, "{\"name\":\"Sol\",\"email\":\"%s\"}".formatted(email), 201);
+        String session = tokenFrom(acceptGoogle(linkToken(lastMail(1)), "credencial-sol", 200));
+
+        deleteUser(admin, userUrl(email) + "/google", 204);
+        updateMe(session, "{\"name\":\"Sesion vieja\"}", 401);
+        postAuth("google", "{\"credential\":\"credencial-sol\"}", 400);
+
+        postAuth("forgot-password", "{\"email\":\"%s\"}".formatted(email), 204);
+        resetPassword(linkToken(lastMail(2)), "clave-larga-de-sol-1", 204);
+        login(email, "clave-larga-de-sol-1");
     }
 
     @Test
@@ -476,20 +733,20 @@ class ApiIntegrationTests {
         String invited = "invitado-comun-" + id + "@test.local";
         String other = "otro-" + id + "@test.local";
         createUser(login("api@test.local", "test-password"), """
-                {"name":"Invitado","email":"%s","password":"clave"}
+                {"name":"Invitado","email":"%s","password":"clave-larga-de-ana"}
                 """.formatted(invited), 201);
-        String token = login(invited, "clave");
+        String token = login(invited, "clave-larga-de-ana");
 
         mvc.perform(get("/api/v1/user").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
-        createUser(token, "{\"name\":\"Otro\",\"email\":\"%s\",\"password\":\"x\"}".formatted(other), 201);
+        createUser(token, "{\"name\":\"Otro\",\"email\":\"%s\",\"password\":\"clave-larga-de-otro\"}".formatted(other), 201);
         String url = userUrl(other);
         updateUser(token, url, "{\"email\":\"api@test.local\"}", 400);
         updateUser(token, url, "{\"name\":\"Cambiado\"}", 200);
         // Neither the password of another user nor the own one without the current password
-        updateUser(token, url, "{\"password\":\"robada\"}", 400);
-        updateUser(token, userUrl(invited), "{\"password\":\"robada\"}", 400);
-        login(other, "x");
-        login(invited, "clave");
+        updateUser(token, url, "{\"password\":\"clave-larga-robada\"}", 400);
+        updateUser(token, userUrl(invited), "{\"password\":\"clave-larga-robada\"}", 400);
+        login(other, "clave-larga-de-otro");
+        login(invited, "clave-larga-de-ana");
         deleteUser(token, url, 204);
         deleteUser(token, url, 404);
         updateUser(token, url, "{\"name\":\"Nadie\"}", 404);
@@ -501,10 +758,10 @@ class ApiIntegrationTests {
         String other = login("api@test.local", "test-password");
         String email = "google-" + System.nanoTime() + "@test.local";
         createUser(other, """
-                {"name":"Ana","email":"%s","password":"clave"}
+                {"name":"Ana","email":"%s","password":"clave-larga-de-ana"}
                 """.formatted(email), 201);
-        String before = login(email, "clave");
-        String connect = "{\"credential\":\"credencial-ana\",\"currentPassword\":\"clave\"}";
+        String before = login(email, "clave-larga-de-ana");
+        String connect = "{\"credential\":\"credencial-ana\",\"currentPassword\":\"clave-larga-de-ana\"}";
 
         loginWithGoogle(400);
         updateGoogle(before, "{\"credential\":\"credencial-ana\"}", 400);
@@ -514,7 +771,7 @@ class ApiIntegrationTests {
         updateMe(before, "{\"name\":\"Sesion vieja\"}", 401);
         updateMe(session, "{\"name\":\"Ana G\"}", 200);
         String googleSession = tokenFrom(loginWithGoogle(200));
-        login(email, "clave");
+        login(email, "clave-larga-de-ana");
 
         // The same Google account cannot be used by two users
         updateGoogle(other, "{\"credential\":\"credencial-ana\",\"currentPassword\":\"test-password\"}", 409);
@@ -524,10 +781,10 @@ class ApiIntegrationTests {
         updateMe(googleSession, "{\"name\":\"Sesion vieja\"}", 401);
         loginWithGoogle(400);
 
-        session = tokenFrom(updateGoogle(login(email, "clave"), connect, 200));
-        updateGoogle(session, "{\"currentPassword\":\"clave\"}", 200);
+        session = tokenFrom(updateGoogle(login(email, "clave-larga-de-ana"), connect, 200));
+        updateGoogle(session, "{\"currentPassword\":\"clave-larga-de-ana\"}", 200);
         loginWithGoogle(400);
-        login(email, "clave");
+        login(email, "clave-larga-de-ana");
     }
 
     private String loginWithGoogle(int expectedStatus) throws Exception {
@@ -554,7 +811,7 @@ class ApiIntegrationTests {
     void loginDoesNotRevealAccountsAndLimitsAttempts() throws Exception {
         String email = "intentos-" + System.nanoTime() + "@test.local";
         createUser(login("api@test.local", "test-password"), """
-                {"name":"Intentos","email":"%s","password":"clave"}
+                {"name":"Intentos","email":"%s","password":"clave-larga-de-ana"}
                 """.formatted(email), 201);
 
         for (String each : new String[]{email, "no-" + email}) {
@@ -563,7 +820,7 @@ class ApiIntegrationTests {
             }
             failedLogin(each, 429);
         }
-        postAuth("login", "{\"email\":\"%s\",\"password\":\"clave\"}".formatted(email), 429);
+        postAuth("login", "{\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(email), 429);
         login("api@test.local", "test-password");
     }
 

@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -46,6 +47,20 @@ public class User {
     /** Id of the connected Google account. Null: only enters with the password. */
     @Column(name = "google_id", unique = true)
     private String googleId;
+
+    /** False: nobody knows the password, a random one. Enters only with Google, or has not accepted the invitation yet. */
+    @Builder.Default
+    @Column(name = "has_password", nullable = false)
+    private boolean hasPassword = true;
+
+    /** Wrong passwords in a row. Only UserRepository changes it, so saving an old copy of the user does not reset it. */
+    @Column(name = "failed_passwords", nullable = false, updatable = false)
+    private int failedPasswords;
+
+    /** Limit of NIST SP 800-63B-4. From there, it has to be changed from the mail of "forgot password". */
+    public boolean passwordBlocked() {
+        return failedPasswords >= 100;
+    }
 
     /** Changes with the password and with the Google account, which closes the sessions opened before. */
     public String sessionKey() {

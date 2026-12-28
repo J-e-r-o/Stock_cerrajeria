@@ -1,5 +1,6 @@
 package com.cerrajeriaps.service;
 
+import com.cerrajeriaps.dto.request.AcceptGoogleRequest;
 import com.cerrajeriaps.dto.request.LoginRequest;
 import com.cerrajeriaps.dto.request.ResetPasswordRequest;
 import com.cerrajeriaps.dto.request.SetupRequest;
@@ -11,6 +12,7 @@ import com.cerrajeriaps.service.interfaces.AuthService;
 import com.cerrajeriaps.service.interfaces.GoogleService;
 import com.cerrajeriaps.service.interfaces.JwtService;
 import com.cerrajeriaps.service.interfaces.MailService;
+import com.cerrajeriaps.validation.NewPassword;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -97,9 +99,15 @@ public class AuthServiceImpl implements AuthService {
             // Takes as long as checking a password, so the time does not reveal that the email has no account
             passwordEncoder.encode(request.getPassword());
         }
-        if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email o contraseña incorrectos");
+        if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPassword()) || user.passwordBlocked()) {
+            if (user != null) {
+                userRepository.countFailedPassword(user.getId());
+            }
+            // The same when it is blocked: another message would reveal that the email has an account
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Email o contraseña incorrectos. Si no podés entrar, elegí otra desde «¿Olvidaste tu contraseña?»");
         }
+        userRepository.clearFailedPasswords(user.getId());
         loginAttempts.remove(request.getEmail());
 
         return openSession(user);
@@ -120,7 +128,8 @@ public class AuthServiceImpl implements AuthService {
                 user.getEmail(),
                 user.getName(),
                 "User " + user.getEmail() + " logged successfully",
-                user.getGoogleId() != null);
+                user.getGoogleId() != null,
+                user.isHasPassword());
     }
 
     /** Counted before checking the password, so simultaneous attempts cannot exceed the limit. */
@@ -172,14 +181,38 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public void resetPassword(ResetPasswordRequest request) {
         User user = findByPasswordLink(request.getToken());
+        NewPassword.Validator.rejectPersonal(request.getPassword(), user.getName(), user.getEmail());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setHasPassword(true);
         userRepository.save(user);
+        userRepository.clearFailedPasswords(user.getId());
         loginAttempts.remove(user.getEmail());
     }
 
     @Override
-    public void checkPasswordLink(String token) {
-        findByPasswordLink(token);
+    public boolean checkPasswordLink(String token) {
+        return isInvitation(findByPasswordLink(token));
+    }
+
+    /** Also who was left without Google from Personal: like a new user, has no way to enter yet. */
+    private static boolean isInvitation(User user) {
+        return !user.isHasPassword() && user.getGoogleId() == null;
+    }
+
+    @Override
+    public LoginResponse acceptWithGoogle(AcceptGoogleRequest request) {
+        User user = findByPasswordLink(request.getToken());
+        if (!isInvitation(user)) {
+            throw invalidLink("Este enlace solo sirve para elegir una contraseña.");
+        }
+        String googleId = googleService.accountId(request.getCredential());
+        if (userRepository.findByGoogleId(googleId).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esa cuenta de Google ya está conectada a otro usuario");
+        }
+        user.setGoogleId(googleId);
+        // Another random one: the link depends on the password, so it stops working
+        user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+        return openSession(userRepository.save(user));
     }
 
     private User findByPasswordLink(String token) {
@@ -220,6 +253,7 @@ public class AuthServiceImpl implements AuthService {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Ya se envió un correo. Esperá un minuto para pedir otro.");
         }
+        NewPassword.Validator.rejectPersonal(request.getPassword(), request.getName(), request.getEmail());
         User user = User.builder().name(request.getName()).email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword())).build();
         String token = UUID.randomUUID().toString();

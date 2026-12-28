@@ -3,6 +3,7 @@ package com.cerrajeriaps.dto.response;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -18,6 +19,9 @@ public class MovimientoResponse {
     private String canal;
     private String nroOrden;
     private String descripcion;
+    private BigDecimal cotizacionDolar;
+    private String usuarioNombre;
+    private String usuarioEmail;
     private List<MovimientoLineaResponse> lineas;
     private String advertencia;
 }

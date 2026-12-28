@@ -14,4 +14,5 @@ public class MovimientoLineaResponse {
     private Long proveedorId;
     private Integer cantidad;
     private BigDecimal precioUnitario;
+    private BigDecimal precioDolares;
 }

@@ -12,6 +12,7 @@ import com.cerrajeriaps.service.interfaces.GoogleService;
 import com.cerrajeriaps.service.interfaces.JwtService;
 import com.cerrajeriaps.service.interfaces.MailService;
 import com.cerrajeriaps.service.interfaces.UserService;
+import com.cerrajeriaps.validation.NewPassword;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,9 +66,10 @@ public class UserServiceImpl implements UserService {
         }
         
         User user = userMapper.toEntity(userRequest);
-        // Without a password, nobody knows this random one: the user chooses theirs from the invitation
+        // Without a password, nobody knows this random one: the user chooses theirs, or Google, from the invitation
         boolean invite = isBlank(userRequest.getPassword());
         user.setPassword(this.passwordEncoder.encode(invite ? UUID.randomUUID().toString() : userRequest.getPassword()));
+        user.setHasPassword(!invite);
 
         try {
             user = this.userRepository.save(user);
@@ -108,7 +110,10 @@ public class UserServiceImpl implements UserService {
         }
 
         if (userRequest.getPassword() != null && !userRequest.getPassword().isBlank()) {
+            NewPassword.Validator.rejectPersonal(userRequest.getPassword(), user.getName(), user.getEmail());
             user.setPassword(passwordEncoder.encode(userRequest.getPassword()));
+            user.setHasPassword(true);
+            userRepository.clearFailedPasswords(user.getId());
         }
 
         return userRepository.save(user);
@@ -131,7 +136,11 @@ public class UserServiceImpl implements UserService {
         // With the email, whoever finds an open session could ask for a new password and keep the account
         String newEmail = userRequest.getEmail();
         if (newEmail != null || !isBlank(userRequest.getPassword())) {
-            checkPassword(user, userRequest.getCurrentPassword());
+            if (user.isHasPassword()) {
+                checkPassword(user, userRequest.getCurrentPassword());
+            } else {
+                checkGoogle(user, userRequest.getGoogleCredential());
+            }
         }
         userRequest.setEmail(null);
         user = update(user, userRequest);
@@ -207,6 +216,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public LoginResponse updateCurrentUserGoogle(GoogleAccountRequest request, String email) {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found."));
+        // Without a password it always fails, and has to: disconnecting Google would leave no way to enter
         checkPassword(user, request.getCurrentPassword());
         String googleId = request.getCredential() == null ? null : googleService.accountId(request.getCredential());
         if (googleId != null && userRepository.findByGoogleId(googleId)
@@ -225,14 +235,26 @@ public class UserServiceImpl implements UserService {
     }
 
     private void checkPassword(User user, String currentPassword) {
+        if (user.passwordBlocked()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tu contraseña se bloqueó por demasiados intentos. "
+                    + "Cerrá la sesión y elegí otra desde «¿Olvidaste tu contraseña?»");
+        }
         if (isBlank(currentPassword) || !passwordEncoder.matches(currentPassword, user.getPassword())) {
+            userRepository.countFailedPassword(user.getId());
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contraseña actual es incorrecta");
+        }
+        userRepository.clearFailedPasswords(user.getId());
+    }
+
+    private void checkGoogle(User user, String credential) {
+        if (isBlank(credential) || !googleService.accountId(credential).equals(user.getGoogleId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirmá con la cuenta de Google que tenés conectada");
         }
     }
 
     private LoginResponse newSession(User user) {
         return new LoginResponse(jwtService.generateToken(user), user.getEmail(), user.getName(), null,
-                user.getGoogleId() != null);
+                user.getGoogleId() != null, user.isHasPassword());
     }
 
     @Override

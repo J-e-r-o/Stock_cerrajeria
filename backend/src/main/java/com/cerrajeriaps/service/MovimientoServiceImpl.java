@@ -5,6 +5,7 @@ import com.cerrajeriaps.dto.request.MovimientoRequest;
 import com.cerrajeriaps.dto.response.MovimientoLineaResponse;
 import com.cerrajeriaps.dto.response.MovimientoResponse;
 import com.cerrajeriaps.entity.*;
+import com.cerrajeriaps.exception.UserNotFoundException;
 import com.cerrajeriaps.repository.*;
 import com.cerrajeriaps.service.interfaces.MovimientoService;
 import org.slf4j.Logger;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -30,6 +33,7 @@ public class MovimientoServiceImpl implements MovimientoService {
     private final ArticuloProveedorRepository articuloProveedorRepository;
     private final StockRepository stockRepository;
     private final PriceFormulaService priceFormulaService;
+    private final UserRepository userRepository;
 
     public MovimientoServiceImpl(MovimientoRepository movimientoRepository,
                                  MovimientoLineaRepository lineaRepository,
@@ -39,7 +43,8 @@ public class MovimientoServiceImpl implements MovimientoService {
                                  ProveedorRepository proveedorRepository,
                                  ArticuloProveedorRepository articuloProveedorRepository,
                                  StockRepository stockRepository,
-                                 PriceFormulaService priceFormulaService) {
+                                 PriceFormulaService priceFormulaService,
+                                 UserRepository userRepository) {
         this.movimientoRepository = movimientoRepository;
         this.lineaRepository = lineaRepository;
         this.articuloRepository = articuloRepository;
@@ -49,20 +54,26 @@ public class MovimientoServiceImpl implements MovimientoService {
         this.articuloProveedorRepository = articuloProveedorRepository;
         this.stockRepository = stockRepository;
         this.priceFormulaService = priceFormulaService;
+        this.userRepository = userRepository;
     }
 
     @Override
     @Transactional
-    public MovimientoResponse create(MovimientoRequest request) {
+    public MovimientoResponse create(MovimientoRequest request, String userEmail) {
         validateRequest(request);
         boolean posibleOrdenDuplicada = hasDuplicateChannelOrder(request);
 
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new UserNotFoundException("User not found."));
         Movimiento movimiento = new Movimiento();
+        movimiento.setUsuarioNombre(user.getName());
+        movimiento.setUsuarioEmail(user.getEmail());
         movimiento.setFecha(request.getFecha());
         movimiento.setTipo(request.getTipo());
         movimiento.setDescripcion(request.getDescripcion());
         movimiento.setCanal(request.getCanal());
         movimiento.setNroOrden(request.getNroOrden());
+        movimiento.setCotizacionDolar(request.getCotizacionDolar());
         if (request.getAlmacenOrigenId() != null) {
             movimiento.setAlmacenOrigen(findAlmacen(request.getAlmacenOrigenId()));
         }
@@ -82,13 +93,18 @@ public class MovimientoServiceImpl implements MovimientoService {
             linea.setMovimiento(movimiento);
             linea.setArticulo(articulo);
             linea.setCantidad(lineaRequest.getCantidad());
-            linea.setPrecioUnitario(lineaRequest.getPrecioUnitario());
+            BigDecimal precio = lineaRequest.getPrecioUnitario();
+            if (request.getCotizacionDolar() != null && precio != null) {
+                linea.setPrecioDolares(precio);
+                precio = precio.multiply(request.getCotizacionDolar()).setScale(2, RoundingMode.HALF_UP);
+            }
+            linea.setPrecioUnitario(precio);
             if (lineaRequest.getProveedorId() != null) {
                 linea.setProveedor(proveedorRepository.findById(lineaRequest.getProveedorId())
                         .orElseThrow(() -> notFound("Proveedor no encontrado")));
             }
             lineaRepository.save(linea);
-            aplicarStock(movimiento, articulo, lineaRequest);
+            aplicarStock(movimiento, articulo, linea);
         }
 
         MovimientoResponse response = findById(movimiento.getId());
@@ -145,6 +161,10 @@ public class MovimientoServiceImpl implements MovimientoService {
             throw badRequest("Canal inválido");
         }
 
+        if (!entrada && request.getCotizacionDolar() != null) {
+            throw badRequest("La cotización del dólar solo corresponde a entradas");
+        }
+
         Set<Long> articulos = new HashSet<>();
         for (MovimientoLineaRequest linea : request.getLineas()) {
             if (!ajuste && linea.getCantidad() < 1) {
@@ -164,28 +184,28 @@ public class MovimientoServiceImpl implements MovimientoService {
         }
     }
 
-    private void aplicarStock(Movimiento movimiento, Articulo articulo, MovimientoLineaRequest request) {
+    private void aplicarStock(Movimiento movimiento, Articulo articulo, MovimientoLinea linea) {
         switch (movimiento.getTipo()) {
             case "entrada" -> {
-                addStock(articulo, movimiento.getAlmacenDestino(), request.getCantidad());
-                if (request.getPrecioUnitario() != null) {
-                    priceFormulaService.changePurchasePrice(articulo, request.getPrecioUnitario());
+                addStock(articulo, movimiento.getAlmacenDestino(), linea.getCantidad());
+                if (linea.getPrecioUnitario() != null) {
+                    priceFormulaService.changePurchasePrice(articulo, linea.getPrecioUnitario());
                     articuloRepository.save(articulo);
                 }
             }
             case "venta", "consumo", "perdida" ->
-                    removeStock(articulo, movimiento.getAlmacenOrigen(), request.getCantidad());
+                    removeStock(articulo, movimiento.getAlmacenOrigen(), linea.getCantidad());
             case "transferencia" -> {
-                removeStock(articulo, movimiento.getAlmacenOrigen(), request.getCantidad());
-                addStock(articulo, movimiento.getAlmacenDestino(), request.getCantidad());
+                removeStock(articulo, movimiento.getAlmacenOrigen(), linea.getCantidad());
+                addStock(articulo, movimiento.getAlmacenDestino(), linea.getCantidad());
             }
             case "ajuste" -> {
                 if (movimiento.getAlmacenOrigen() != null) {
                     stockRepository.setExact(articulo.getId(), movimiento.getAlmacenOrigen().getId(),
-                            request.getCantidad());
+                            linea.getCantidad());
                 } else {
                     stockRepository.setExact(articulo.getId(), movimiento.getAlmacenDestino().getId(),
-                            request.getCantidad());
+                            linea.getCantidad());
                 }
             }
             default -> throw badRequest("Tipo de movimiento inválido");
@@ -227,6 +247,9 @@ public class MovimientoServiceImpl implements MovimientoService {
         response.setCanal(movimiento.getCanal());
         response.setNroOrden(movimiento.getNroOrden());
         response.setDescripcion(movimiento.getDescripcion());
+        response.setCotizacionDolar(movimiento.getCotizacionDolar());
+        response.setUsuarioNombre(movimiento.getUsuarioNombre());
+        response.setUsuarioEmail(movimiento.getUsuarioEmail());
         response.setLineas(lineaRepository.findByMovimiento_Id(id).stream().map(this::toLineaResponse).toList());
         return response;
     }
@@ -245,6 +268,7 @@ public class MovimientoServiceImpl implements MovimientoService {
         response.setProveedorId(linea.getProveedor() != null ? linea.getProveedor().getId() : null);
         response.setCantidad(linea.getCantidad());
         response.setPrecioUnitario(linea.getPrecioUnitario());
+        response.setPrecioDolares(linea.getPrecioDolares());
         return response;
     }
 

@@ -15,6 +15,7 @@ cd frontend
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # genera frontend/dist/
+npm test         # tests del frontend
 ```
 
 El frontend llama a la API con rutas relativas (`/api/v1/...`). En desarrollo, Vite las reenvía al backend en `http://localhost:8080` (hay que tenerlo levantado, por ejemplo con `docker compose up -d app`); en producción lo hace nginx.
@@ -48,7 +49,9 @@ Con el perfil `prod`, `ADMIN_*` no se usa: mientras no haya usuarios, el primero
 
 Los puertos se cambian en `.env` (`WEB_PORT` y `SERVER_PORT`).
 
-El frontend llama al backend directamente en su puerto, así que pasa por CORS. Desde `localhost` ya está permitido. En un servidor, poner en `WEB_URL` el host del frontend tal como lo ve el navegador, sin `http://`/`https://` y con el puerto si no es 80/443 (por ejemplo `cerrajeria.com:3000`).
+Los dos puertos solo se abren en la misma máquina (`127.0.0.1`). En un servidor se entra por nginx, con `VITE_API_URL=` (vacía) y `COMPOSE_PROFILES=prod` en `.env`.
+
+Sin nginx, el frontend llama al backend directamente en su puerto, así que pasa por CORS. Desde `localhost` ya está permitido.
 
 No hay pipeline de CI/CD: el despliegue es correr `docker compose` en el servidor.
 
@@ -62,7 +65,7 @@ No hay pipeline de CI/CD: el despliegue es correr `docker compose` en el servido
 
 | Ruta | Va a |
 |---|---|
-| `/api/` | backend (`127.0.0.1:8080`) |
+| `/api/` | backend (`127.0.0.1:8080`). En `/api/v1/auth/`, con un límite de envíos por IP |
 | `/ws` | backend, con WebSocket (STOMP): avisa los cambios de stock |
 | todo lo demás | frontend (`127.0.0.1:3000`) |
 
@@ -75,7 +78,7 @@ Al estar en el mismo dominio, el frontend puede llamar a la API con rutas relati
 
 ## Correos
 
-El sistema manda la confirmación del primer usuario (perfil `prod`), la invitación a un usuario nuevo (para que elija su contraseña), la recuperación de contraseña y, al cambiar el email en Ajustes, uno a la dirección nueva para confirmarlo y otro a la anterior para poder cancelarlo. Se configuran en `.env`:
+El sistema manda la confirmación del primer usuario (perfil `prod`), la invitación a un usuario nuevo (para que elija su contraseña o entre con Google), la recuperación de contraseña y, al cambiar el email en Ajustes, uno a la dirección nueva para confirmarlo y otro a la anterior para poder cancelarlo. Se configuran en `.env`:
 
 | Variable | Valor |
 |---|---|
@@ -97,7 +100,7 @@ Se pueden usar `{{nombre}}`, `{{email}}`, `{{emailNuevo}}` (solo en los de cambi
 
 ## Ingresar con Google
 
-Es opcional. Cada usuario conecta su cuenta desde Ajustes y después puede entrar con Google o con su contraseña. Para activarlo hace falta un ID de cliente, que es gratis:
+Es opcional. Un usuario nuevo puede aceptar la invitación con Google, sin elegir contraseña. Los demás conectan su cuenta desde Ajustes y después entran con Google o con su contraseña. Para activarlo hace falta un ID de cliente, que es gratis:
 
 1. Entrar a [Google Cloud Console](https://console.cloud.google.com/) y crear un proyecto.
 2. En **Google Auth Platform**, completar el nombre de la app y el email de contacto, con público **Externo**.
@@ -112,8 +115,14 @@ Si `GOOGLE_CLIENT_ID` está vacío, la opción no aparece.
 
 | Perfil | Cómo activarlo | Notas |
 |---|---|---|
-| `dev` | por defecto (`COMPOSE_PROFILES=dev` en `.env`) | `ddl-auto=update`, SQL en consola, Swagger activo |
-| `prod` | `docker compose --profile prod up --build`, o `COMPOSE_PROFILES=prod` en `.env`; sin Docker, `SPRING_PROFILES_ACTIVE=prod` | `ddl-auto=validate`, sin Swagger, credenciales de BD obligatorias, el primer usuario se crea desde el frontend |
+| `dev` | por defecto (`COMPOSE_PROFILES=dev` en `.env`) | SQL en consola, Swagger activo |
+| `prod` | `docker compose --profile prod up --build`, o `COMPOSE_PROFILES=prod` en `.env`; sin Docker, `SPRING_PROFILES_ACTIVE=prod` | Sin Swagger, credenciales de BD obligatorias, el primer usuario se crea desde el frontend |
+
+## Cambios en la base de datos
+
+Las tablas las crea y las cambia Flyway al arrancar el backend, en todos los perfiles; Hibernate solo comprueba que coincidan con las entidades. Para cambiar una entidad hay que agregar un archivo en `backend/src/main/resources/db/migration/` con el número siguiente (`V7__que_cambia.sql`). Los que ya se aplicaron no se tocan: el backend no arrancaría.
+
+Una base de desarrollo creada antes de Flyway se conserva. `JPA_DDL_AUTO` ya no se usa: se puede sacar del `.env`.
 
 ## Documentación de la API (Swagger)
 

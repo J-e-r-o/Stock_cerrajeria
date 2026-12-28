@@ -28,6 +28,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +69,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/forgot-password",
                                 "/api/v1/auth/check-link",
                                 "/api/v1/auth/reset-password",
+                                "/api/v1/auth/accept-google",
                                 "/api/v1/auth/confirm-email",
                                 "/api/v1/auth/cancel-email",
                                 "/api/v1/auth/setup",
@@ -108,7 +110,19 @@ public class SecurityConfig {
                 16, 32, 1, 65536, 3
         ));
 
-        return new DelegatingPasswordEncoder(idForEncode, encoders);
+        PasswordEncoder encoder = new DelegatingPasswordEncoder(idForEncode, encoders);
+        // NFC: some devices write the accents in another way, and the same password would not match
+        return new PasswordEncoder() {
+            @Override
+            public String encode(CharSequence password) {
+                return encoder.encode(Normalizer.normalize(password, Normalizer.Form.NFC));
+            }
+
+            @Override
+            public boolean matches(CharSequence password, String encoded) {
+                return encoder.matches(Normalizer.normalize(password, Normalizer.Form.NFC), encoded);
+            }
+        };
     }
 
     @Bean

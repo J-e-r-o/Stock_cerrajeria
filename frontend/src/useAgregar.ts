@@ -4,6 +4,7 @@ const PAGINAS = {
   almacen: { texto: 'almacén nuevo', ruta: '/catalogos' },
   proveedor: { texto: 'proveedor nuevo', ruta: '/catalogos' },
   categoria: { texto: 'categoría nueva', ruta: '/catalogos' },
+  cliente: { texto: 'cliente nuevo', ruta: '/catalogos' },
   articulo: { texto: 'artículo nuevo', ruta: '/inventario/nuevo' },
 }
 export type Item = keyof typeof PAGINAS

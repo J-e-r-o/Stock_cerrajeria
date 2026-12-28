@@ -2,6 +2,7 @@ import { TextField } from '@mui/material'
 import { useState } from 'react'
 import PasswordToggle from './PasswordToggle'
 
+// The API checks the length again (NewPassword.java), and also that it is not a common one or the name of the user
 /** Submits as "password" and "repeat"; the browser blocks the form until they match. */
 export default function NewPasswordFields() {
   const [password, setPassword] = useState('')
@@ -20,9 +21,9 @@ export default function NewPasswordFields() {
         autoComplete="new-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        // The API rejects or ignores blank passwords
+        helperText="Al menos 15 caracteres"
         slotProps={{
-          htmlInput: { pattern: '.*\\S.*', title: 'No puede tener solo espacios' },
+          htmlInput: { pattern: '(?=.*\\S).{15,}', title: 'Al menos 15 caracteres' },
           input: { endAdornment: <PasswordToggle show={show} onToggle={() => setShow((v) => !v)} /> },
         }}
       />

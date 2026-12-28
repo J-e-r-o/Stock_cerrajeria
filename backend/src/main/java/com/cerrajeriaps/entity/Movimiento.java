@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 @Entity
@@ -54,6 +55,17 @@ public class Movimiento {
     private String nroOrden;
 
     private String descripcion;
+
+    /** Pesos per dollar of a purchase in dollars. Null: it was in pesos. */
+    @Column(name = "cotizacion_dolar", precision = 10, scale = 4)
+    private BigDecimal cotizacionDolar;
+
+    /** Who registered it, copied: it has to remain after the user is deleted. Null in the ones before V2. */
+    @Column(name = "usuario_nombre", updatable = false)
+    private String usuarioNombre;
+
+    @Column(name = "usuario_email", updatable = false)
+    private String usuarioEmail;
 
     @PrePersist
     void asignarFechaSiFalta() {

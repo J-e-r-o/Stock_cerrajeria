@@ -14,7 +14,7 @@ const CAMPOS: Record<string, string> = {
   imagenUrl: 'Imagen', sku: 'Código', codigo: 'Código', nombre: 'Nombre', name: 'Nombre', email: 'Email', marca: 'Marca',
   password: 'Contraseña', currentPassword: 'Contraseña actual', stockMinimo: 'Avisarme cuando queden',
   stockInicial: 'Cantidad', cantidad: 'Cantidad', articuloId: 'Artículo', lineas: 'Productos',
-  ultimoPrecioCompra: 'Precio de compra', precioCompra: 'Precio de compra', precioUnitario: 'Precio',
+  ultimoPrecioCompra: 'Precio de compra', precioCompra: 'Precio de compra', precioUnitario: 'Precio', cotizacionDolar: 'Cotización del dólar',
   precioVentaTarjeta: 'Precio con tarjeta', precioVentaEfectivo: 'Precio con efectivo',
   formulaTarjeta: 'Fórmula con tarjeta', formulaEfectivo: 'Fórmula con efectivo',
   plazoEntregaDias: 'Plazo de entrega', estado: 'Estado', tipo: 'Tipo',

@@ -122,7 +122,11 @@ function FormulasPrecios() {
     mutationFn: () => api<unknown>('/api/v1/configuracion/precios', {
       method: 'PUT', body: JSON.stringify({ formulaTarjeta: tarjeta, formulaEfectivo: efectivo }),
     }),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['precios-config'] }); toast('Fórmulas guardadas') },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['precios-config'] })
+      queryClient.invalidateQueries({ queryKey: ['articulos'] })
+      toast('Fórmulas guardadas y precios actualizados')
+    },
   })
 
   if (config.isError) return <LoadError queries={[config]}>No se pudieron cargar las fórmulas.</LoadError>
@@ -130,7 +134,7 @@ function FormulasPrecios() {
     <Paper variant="outlined" component="form" sx={{ mt: 3, p: 2 }} onSubmit={(event: FormEvent) => { event.preventDefault(); save.mutate() }}>
       <Typography variant="h6" component="h2" sx={{ mb: 1 }}>Fórmulas de precios de venta</Typography>
       <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-        Usá <strong>compra</strong> para el precio de compra, y +, -, *, /. Se aplican al cargar un precio de compra: los precios ya guardados no cambian.
+        Usá <strong>compra</strong> para el precio de compra, y +, -, *, /. Al guardar se recalculan los precios de venta de todos los artículos, salvo los que pusiste a mano.
       </Typography>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
         <TextField fullWidth required label="Precio de venta con tarjeta" value={tarjeta} onChange={(event) => setTarjeta(event.target.value)} />

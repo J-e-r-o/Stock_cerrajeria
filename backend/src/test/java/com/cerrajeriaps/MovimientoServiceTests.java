@@ -5,6 +5,7 @@ import com.cerrajeriaps.dto.request.MovimientoRequest;
 import com.cerrajeriaps.entity.Almacen;
 import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.entity.Movimiento;
+import com.cerrajeriaps.entity.User;
 import com.cerrajeriaps.repository.AlmacenRepository;
 import com.cerrajeriaps.repository.ArticuloRepository;
 import com.cerrajeriaps.repository.ArticuloProveedorRepository;
@@ -14,6 +15,7 @@ import com.cerrajeriaps.repository.MovimientoLineaRepository;
 import com.cerrajeriaps.repository.MovimientoRepository;
 import com.cerrajeriaps.repository.ProveedorRepository;
 import com.cerrajeriaps.repository.StockRepository;
+import com.cerrajeriaps.repository.UserRepository;
 import com.cerrajeriaps.service.MovimientoServiceImpl;
 import com.cerrajeriaps.service.PriceFormulaService;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -54,6 +57,9 @@ class MovimientoServiceTests {
     @Mock
     private ConfiguracionRepository configuracionRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
     private MovimientoServiceImpl service;
 
     @BeforeEach
@@ -67,7 +73,11 @@ class MovimientoServiceTests {
                 proveedorRepository,
                 articuloProveedorRepository,
                 stockRepository,
-                new PriceFormulaService(configuracionRepository));
+                new PriceFormulaService(configuracionRepository, articuloRepository),
+                userRepository);
+        // Lenient: the rejected requests never get to ask for the user
+        lenient().when(userRepository.findByEmail("ana@test.local"))
+                .thenReturn(Optional.of(User.builder().name("Ana").email("ana@test.local").build()));
     }
 
     @Test
@@ -76,14 +86,14 @@ class MovimientoServiceTests {
         request.setAlmacenOrigenId(1L);
         request.setAlmacenDestinoId(2L);
 
-        assertThrows(ResponseStatusException.class, () -> service.create(request));
+        assertThrows(ResponseStatusException.class, () -> service.create(request, "ana@test.local"));
     }
 
     @Test
     void rejectsInvalidType() {
         MovimientoRequest request = baseRequest("desconocido");
 
-        assertThrows(ResponseStatusException.class, () -> service.create(request));
+        assertThrows(ResponseStatusException.class, () -> service.create(request, "ana@test.local"));
     }
 
     @Test
@@ -110,7 +120,7 @@ class MovimientoServiceTests {
         when(articuloRepository.findById(10L)).thenReturn(Optional.of(articulo));
         when(stockRepository.subtractIfEnough(10L, 1L, 2)).thenReturn(0);
 
-        assertThrows(ResponseStatusException.class, () -> service.create(request));
+        assertThrows(ResponseStatusException.class, () -> service.create(request, "ana@test.local"));
     }
 
     @Test
@@ -121,7 +131,7 @@ class MovimientoServiceTests {
         when(articuloProveedorRepository.existsById(
                 new com.cerrajeriaps.entity.ArticuloProveedorId(10L, 20L))).thenReturn(false);
 
-        assertThrows(ResponseStatusException.class, () -> service.create(request));
+        assertThrows(ResponseStatusException.class, () -> service.create(request, "ana@test.local"));
     }
 
     @Test
@@ -129,7 +139,7 @@ class MovimientoServiceTests {
         MovimientoRequest venta = baseRequest("venta");
         venta.setAlmacenOrigenId(1L);
         venta.getLineas().get(0).setCantidad(0);
-        assertThrows(ResponseStatusException.class, () -> service.create(venta));
+        assertThrows(ResponseStatusException.class, () -> service.create(venta, "ana@test.local"));
 
         Almacen almacen = new Almacen();
         almacen.setId(1L);
@@ -147,7 +157,7 @@ class MovimientoServiceTests {
         ajuste.setAlmacenOrigenId(1L);
         ajuste.getLineas().get(0).setCantidad(0);
 
-        service.create(ajuste);
+        service.create(ajuste, "ana@test.local");
 
         verify(stockRepository).setExact(10L, 1L, 0);
     }
@@ -159,7 +169,7 @@ class MovimientoServiceTests {
         articulo.setPrecioVentaEfectivo(new java.math.BigDecimal("166.00"));
         articulo.setPrecioVentaTarjeta(new java.math.BigDecimal("250.00"));
 
-        new PriceFormulaService(configuracionRepository)
+        new PriceFormulaService(configuracionRepository, articuloRepository)
                 .changePurchasePrice(articulo, new java.math.BigDecimal("200"));
 
         assertEquals(new java.math.BigDecimal("332.00"), articulo.getPrecioVentaEfectivo());
@@ -190,7 +200,7 @@ class MovimientoServiceTests {
         });
         when(movimientoRepository.findById(99L)).thenReturn(Optional.of(savedMovimiento));
 
-        service.create(request);
+        service.create(request, "ana@test.local");
 
         assertEquals(new java.math.BigDecimal("125.50"), articulo.getUltimoPrecioCompra());
     }
@@ -224,7 +234,7 @@ class MovimientoServiceTests {
         when(movimientoRepository.findById(99L)).thenReturn(Optional.of(savedMovimiento));
         when(stockRepository.subtractIfEnough(10L, 1L, 2)).thenReturn(1);
 
-        service.create(request);
+        service.create(request, "ana@test.local");
 
         verify(stockRepository).subtractIfEnough(10L, 1L, 2);
         verify(stockRepository).addOrCreate(10L, 2L, 2);
@@ -253,7 +263,7 @@ class MovimientoServiceTests {
         });
         when(movimientoRepository.findById(99L)).thenReturn(Optional.of(savedMovimiento));
 
-        service.create(request);
+        service.create(request, "ana@test.local");
 
         verify(stockRepository).setExact(10L, 1L, 2);
     }
@@ -281,7 +291,7 @@ class MovimientoServiceTests {
         });
         when(movimientoRepository.findById(99L)).thenReturn(Optional.of(savedMovimiento));
 
-        service.create(request);
+        service.create(request, "ana@test.local");
 
         verify(stockRepository).setExact(10L, 2L, 2);
     }
@@ -316,7 +326,7 @@ class MovimientoServiceTests {
                 .thenReturn(List.of(savedMovimiento));
         when(stockRepository.subtractIfEnough(10L, 1L, 2)).thenReturn(1);
 
-        var response = service.create(request);
+        var response = service.create(request, "ana@test.local");
 
         assertEquals("Posible orden duplicada para canal y número de orden", response.getAdvertencia());
     }

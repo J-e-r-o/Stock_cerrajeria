@@ -1,13 +1,12 @@
-import { Alert, Box, Button, Collapse, Divider, Link, Stack, TextField } from '@mui/material'
+import { Alert, Box, Button, Link, TextField } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link as RouterLink, Navigate, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import AuthCard from '../AuthCard'
 import { getSession, login, saveSession, type Session } from '../auth'
-import GoogleButton from '../GoogleButton'
+import GoogleOption from '../GoogleOption'
 import PasswordToggle from '../PasswordToggle'
-import { useGoogle } from '../useGoogle'
 import { useSetup } from '../useSetup'
 
 // The dashboard shows the full screen logo while it loads
@@ -24,14 +23,11 @@ export default function Login() {
     onMutate: () => { google.reset() },
     onSuccess: () => navigate('/', { replace: true, state: ENTERING }),
   })
-  const clientId = useGoogle()
-  // Coming back from /olvide it is already there, and appears together with the card
-  const [late] = useState(!clientId)
   const google = useMutation({
     mutationFn: (credential: string) => api<Session>('/api/v1/auth/google', { method: 'POST', body: JSON.stringify({ credential }) }),
     onMutate: () => { mutation.reset() },
-    onSuccess: ({ token, name, email, google }) => {
-      saveSession({ token, name, email, google })
+    onSuccess: (session) => {
+      saveSession(session)
       navigate('/', { replace: true, state: ENTERING })
     },
   })
@@ -83,15 +79,7 @@ export default function Login() {
       </Button>
       <Box sx={{ textAlign: 'center' }}>
         <Link component={RouterLink} to="/olvide" variant="body2">¿Olvidaste tu contraseña?</Link>
-        {/* Google arrives late: the card grows smoothly instead of jumping */}
-        <Collapse in={!!clientId} sx={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none !important' } }}>
-          {clientId && (
-            <Stack spacing={3} sx={{ pt: 3, ...(late && { animation: 'aparecer 300ms ease-out 150ms backwards' }) }}>
-              <Divider>o</Divider>
-              <GoogleButton clientId={clientId} onCredential={google.mutate} />
-            </Stack>
-          )}
-        </Collapse>
+        <GoogleOption onCredential={google.mutate} />
       </Box>
     </AuthCard>
   )

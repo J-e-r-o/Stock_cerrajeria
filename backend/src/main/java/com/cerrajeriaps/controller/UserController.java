@@ -5,6 +5,7 @@ import com.cerrajeriaps.dto.request.UserRequest;
 import com.cerrajeriaps.dto.response.LoginResponse;
 import com.cerrajeriaps.dto.response.UserResponse;
 import com.cerrajeriaps.service.interfaces.UserService;
+import com.cerrajeriaps.validation.NewPassword;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,10 @@ public class UserController {
 
     @PostMapping("/create")
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserRequest dto) {
+        // Here and not in the service: the one of ADMIN_PASSWORD, only for dev, is not checked
+        if (dto.getName() != null && dto.getEmail() != null) {
+            NewPassword.Validator.rejectPersonal(dto.getPassword(), dto.getName(), dto.getEmail());
+        }
         UserResponse user = userService.createUser(dto);
         return new ResponseEntity<>(user, HttpStatus.CREATED);
     }
