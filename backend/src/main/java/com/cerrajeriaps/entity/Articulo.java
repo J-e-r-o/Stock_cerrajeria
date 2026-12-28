@@ -15,6 +15,8 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @Check(constraints = "(precio_venta IS NULL OR precio_venta >= 0) AND "
         + "(ultimo_precio_compra IS NULL OR ultimo_precio_compra >= 0) "
+        + "AND (precio_venta_tarjeta IS NULL OR precio_venta_tarjeta >= 0) "
+        + "AND (precio_venta_efectivo IS NULL OR precio_venta_efectivo >= 0) "
         + "AND stock_minimo >= 0 AND estado IN ('activo', 'inactivo')")
 public class Articulo {
 
@@ -36,6 +38,12 @@ public class Articulo {
 
     @Column(name = "precio_venta", precision = 12, scale = 2)
     private BigDecimal precioVenta;
+
+    @Column(name = "precio_venta_tarjeta", precision = 12, scale = 2)
+    private BigDecimal precioVentaTarjeta;
+
+    @Column(name = "precio_venta_efectivo", precision = 12, scale = 2)
+    private BigDecimal precioVentaEfectivo;
 
     @Column(name = "ultimo_precio_compra", precision = 12, scale = 2)
     private BigDecimal ultimoPrecioCompra;

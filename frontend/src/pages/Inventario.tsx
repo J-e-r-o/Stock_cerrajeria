@@ -1,12 +1,12 @@
 import {
-  Alert, Button, Chip, MenuItem, Paper, Skeleton, Stack, Table, TableBody,
+  Alert, Button, Chip, Menu, MenuItem, Paper, Skeleton, Stack, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api'
-import FilterButton from '../FilterButton'
 import PageHeader from '../PageHeader'
 import RowActions from '../RowActions'
 import TableSkeleton from '../TableSkeleton'
@@ -26,10 +26,10 @@ export default function Inventario() {
   const [params] = useSearchParams()
   const [busqueda, setBusqueda] = useState(params.get('q') ?? '')
   const [categoriaId, setCategoriaId] = useState(params.get('categoriaId') ?? '')
-  const [marca, setMarca] = useState(params.get('marca') ?? '')
   const [almacenId, setAlmacenId] = useState(params.get('almacenId') ?? '')
+  const [categoriaMenu, setCategoriaMenu] = useState<HTMLElement | null>(null)
   const query = new URLSearchParams(
-    Object.entries({ q: busqueda.trim(), categoriaId, marca, almacenId }).filter(([, value]) => value),
+    Object.entries({ q: busqueda.trim(), categoriaId, almacenId }).filter(([, value]) => value),
   ).toString()
   const search = query && `?${query}`
   useEffect(() => { navigate({ search }, { replace: true }) }, [navigate, search])
@@ -37,12 +37,6 @@ export default function Inventario() {
   const articulos = useQuery({
     queryKey: ['articulos', search],
     queryFn: () => api<Articulo[]>(`/api/v1/articulos${search}`),
-    // Searching keeps the table on screen instead of emptying it on every letter
-    placeholderData: keepPreviousData,
-  })
-  const todosLosArticulos = useQuery({
-    queryKey: ['articulos-todos-marcas'],
-    queryFn: () => api<Articulo[]>('/api/v1/articulos'),
   })
   const stock = useQuery({ queryKey: ['stock'], queryFn: () => api<Stock[]>('/api/v1/stock') })
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api<Categoria[]>('/api/v1/categorias') })
@@ -66,12 +60,8 @@ export default function Inventario() {
       stockVisible.set(item.articuloId, (stockVisible.get(item.articuloId) ?? 0) + item.cantidad)
     }
   })
-  const marcas = [...new Set(todosLosArticulos.data?.map((item) => item.marca).filter((value): value is string => !!value))]
-    .sort((a, b) => a.localeCompare(b))
-
   const filtros = [
     { label: `Categoría: ${categorias.data?.find((item) => item.id === Number(categoriaId))?.nombre}`, valor: categoriaId, quitar: () => setCategoriaId('') },
-    { label: `Marca: ${marca}`, valor: marca, quitar: () => setMarca('') },
     { label: `Almacén: ${almacenes.data?.find((item) => item.id === Number(almacenId))?.nombre}`, valor: almacenId, quitar: () => setAlmacenId('') },
   ].filter(({ valor }) => valor)
 
@@ -82,46 +72,57 @@ export default function Inventario() {
 
       <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, alignItems: { sm: 'center' }, mb: 2 }}>
         <TextField
-          label="Buscar por nombre, código o marca"
+          label="Buscar por nombre o código"
           value={busqueda}
           onChange={(event) => setBusqueda(event.target.value)}
           sx={{ flex: 1 }}
         />
-        <FilterButton
-          count={filtros.length}
-          onClear={() => filtros.forEach(({ quitar }) => quitar())}
-          restore={() => { setCategoriaId(categoriaId); setMarca(marca); setAlmacenId(almacenId) }}
+      </Stack>
+      <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 1 }}>
+        <Typography variant="body2" sx={{ mr: 1 }}>Almacén:</Typography>
+        <Button size="small" variant={!almacenId ? 'contained' : 'outlined'} onClick={() => setAlmacenId('')}>Todos</Button>
+        {almacenes.data?.map((almacen) => (
+          <Button
+            key={almacen.id}
+            size="small"
+            variant={almacenId === String(almacen.id) ? 'contained' : 'outlined'}
+            onClick={() => setAlmacenId(almacenId === String(almacen.id) ? '' : String(almacen.id))}
+          >
+            {almacen.nombre}
+          </Button>
+        ))}
+      </Stack>
+      <Stack direction="row" sx={{ gap: 1, alignItems: 'center', mb: 2 }}>
+        <Typography variant="body2">Categoría:</Typography>
+        <Button
+          size="small"
+          variant={categoriaId ? 'contained' : 'outlined'}
+          endIcon={<KeyboardArrowDown />}
+          onClick={(event) => setCategoriaMenu(event.currentTarget)}
         >
-          <TextField
-            label="Categoría"
-            select
-            value={categoriaId}
-            onChange={(event) => setCategoriaId(event.target.value)}
+          {categorias.data?.find((categoria) => String(categoria.id) === categoriaId)?.nombre ?? 'Todas'}
+        </Button>
+        <Menu
+          anchorEl={categoriaMenu}
+          open={!!categoriaMenu}
+          onClose={() => setCategoriaMenu(null)}
+        >
+          <MenuItem
+            selected={!categoriaId}
+            onClick={() => { setCategoriaId(''); setCategoriaMenu(null) }}
           >
-            <MenuItem value="">Todas</MenuItem>
-            {categorias.data?.map((categoria) => (
-              <MenuItem key={categoria.id} value={categoria.id}>{categoria.nombre}</MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            label="Marca"
-            select
-            value={marca}
-            onChange={(event) => setMarca(event.target.value)}
-          >
-            <MenuItem value="">Todas</MenuItem>
-            {marcas.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
-          </TextField>
-          <TextField
-            label="Almacén"
-            select
-            value={almacenId}
-            onChange={(event) => setAlmacenId(event.target.value)}
-          >
-            <MenuItem value="">Todos</MenuItem>
-            {almacenes.data?.map((item) => <MenuItem key={item.id} value={item.id}>{item.nombre}</MenuItem>)}
-          </TextField>
-        </FilterButton>
+            Todas
+          </MenuItem>
+          {categorias.data?.map((categoria) => (
+            <MenuItem
+              key={categoria.id}
+              selected={categoriaId === String(categoria.id)}
+              onClick={() => { setCategoriaId(String(categoria.id)); setCategoriaMenu(null) }}
+            >
+              {categoria.nombre}
+            </MenuItem>
+          ))}
+        </Menu>
       </Stack>
       <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 2 }}>
         <Typography variant="body2" color="textSecondary">
@@ -131,16 +132,15 @@ export default function Inventario() {
       </Stack>
 
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
-          <Table sx={{ transition: 'opacity 150ms ease-out', opacity: articulos.isPlaceholderData ? 0.6 : 1 }}>
+          <Table>
             <TableHead><TableRow>
-              <TableCell>Código</TableCell><TableCell>Nombre</TableCell><TableCell>Marca</TableCell>
+              <TableCell>Código</TableCell><TableCell>Nombre</TableCell>
               <TableCell align="right">Stock</TableCell><TableCell align="right">Acciones</TableCell>
             </TableRow></TableHead>
             <TableBody>
-              {cargando ? <TableSkeleton columns={5} height={44} /> : articulos.data?.map((articulo) => (
+              {cargando ? <TableSkeleton columns={4} height={44} /> : articulos.data?.map((articulo) => (
                 <TableRow key={articulo.id}>
                   <TableCell data-label="Código">{articulo.sku}</TableCell><TableCell data-label="Nombre">{articulo.nombre}</TableCell>
-                  <TableCell data-label="Marca">{articulo.marca ?? '-'}</TableCell>
                   <TableCell data-label="Stock" align="right">
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'flex-end' }}>
                       {stock.data && <StockChip total={stockTotal.get(articulo.id) ?? 0} minimo={articulo.stockMinimo} />}
@@ -153,7 +153,7 @@ export default function Inventario() {
                 </TableRow>
               ))}
               {!cargando && !articulos.isError && !articulos.data?.length && (
-                <TableRow><TableCell colSpan={5} align="center">No se encontraron artículos.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={4} align="center">No se encontraron artículos.</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

@@ -17,7 +17,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../api'
 import FilterButton from '../FilterButton'
-import PageHeader from '../PageHeader'
 import BarsSkeleton from '../BarsSkeleton'
 import TableSkeleton from '../TableSkeleton'
 import { fecha, hoy, pesos } from '../format'
@@ -31,7 +30,7 @@ type Informes = {
   entradasYSalidas: MovimientoValor[]
 }
 
-export default function Informes() {
+export function InformesContenido() {
   const [desde, setDesde] = useState(() => `${hoy().slice(0, 7)}-01`)
   const [hasta, setHasta] = useState(hoy)
   const informes = useQuery({
@@ -61,7 +60,6 @@ export default function Informes() {
 
   return (
     <>
-      <PageHeader />
       <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center', mb: 2, displayPrint: 'none' }}>
         <FilterButton restore={() => { setDesde(desde); setHasta(hasta) }}>
           <TextField label="Desde" type="date" value={desde} onChange={(event) => setDesde(event.target.value)} />

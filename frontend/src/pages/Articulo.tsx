@@ -15,9 +15,23 @@ import { toast } from '../toast'
 type Articulo = {
   id: number; sku: string; nombre: string; marca?: string;
   descripcion?: string; imagenUrl?: string; precioVenta?: number;
+  precioVentaTarjeta?: number; precioVentaEfectivo?: number;
   ultimoPrecioCompra?: number; stockMinimo: number; estado: string;
 }
 type Opcion = { id: number; nombre: string }
+
+function calcularFormula(formula: string, precioCompra: number) {
+  try {
+    const expresion = formula
+      .replace(/precioCompra|compra/gi, '__COMPRA__')
+      .replace(/__COMPRA__/gi, 'precioCompra')
+    if (!/^[0-9+\-*\/().\s_a-zA-Z]+$/.test(expresion) || /[a-zA-Z]/.test(expresion.replace(/precioCompra/g, ''))) return null
+    const resultado = Function('precioCompra', `"use strict"; return (${expresion})`)(precioCompra)
+    return Number.isFinite(resultado) && resultado >= 0 ? Number(resultado.toFixed(2)) : null
+  } catch {
+    return null
+  }
+}
 
 const dosColumnas = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }
 
@@ -61,6 +75,14 @@ function Formulario({ articulo, inventario }: { articulo?: Articulo; inventario:
   const saved = useRef(false)
   const almacenes = useQuery({ queryKey: ['almacenes'], queryFn: () => api<Opcion[]>('/api/v1/almacenes'), enabled: !articulo })
   const proveedores = useQuery({ queryKey: ['proveedores'], queryFn: () => api<Opcion[]>('/api/v1/proveedores'), enabled: !articulo })
+  const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api<Opcion[]>('/api/v1/categorias'), enabled: !articulo })
+  const formulas = useQuery({
+    queryKey: ['precios-config'],
+    queryFn: () => api<{ formulaTarjeta: string; formulaEfectivo: string }>('/api/v1/configuracion/precios'),
+  })
+  const [precioCompra, setPrecioCompra] = useState(articulo?.ultimoPrecioCompra ?? '')
+  const [precioTarjeta, setPrecioTarjeta] = useState(articulo?.precioVentaTarjeta ?? '')
+  const [precioEfectivo, setPrecioEfectivo] = useState(articulo?.precioVentaEfectivo ?? '')
   const save = useMutation({
     mutationFn: (body: object) => api<Articulo>(
       articulo ? `/api/v1/articulos/${articulo.id}` : '/api/v1/articulos',
@@ -91,14 +113,16 @@ function Formulario({ articulo, inventario }: { articulo?: Articulo; inventario:
       marca: text('marca'),
       descripcion: text('descripcion'),
       imagenUrl: text('imagenUrl'),
-      precioVenta: number('precioVenta'),
-      ultimoPrecioCompra: number('ultimoPrecioCompra'),
+      precioVentaTarjeta: precioTarjeta === '' ? null : Number(precioTarjeta),
+      precioVentaEfectivo: precioEfectivo === '' ? null : Number(precioEfectivo),
+      ultimoPrecioCompra: precioCompra === '' ? null : Number(precioCompra),
       stockMinimo: number('stockMinimo'),
       estado: text('estado'),
       ...(!articulo && {
         almacenInicialId: number('almacenInicialId'),
         stockInicial: number('stockInicial'),
         proveedorIds: text('proveedorIds')?.split(',').map(Number) ?? [],
+        categoriaIds: text('categoriaIds')?.split(',').map(Number) ?? [],
       }),
     })
   }
@@ -109,9 +133,20 @@ function Formulario({ articulo, inventario }: { articulo?: Articulo; inventario:
         <Box sx={dosColumnas}>
           <TextField name="nombre" label="Nombre" required defaultValue={articulo?.nombre ?? ''} sx={{ gridColumn: '1 / -1' }} />
           <TextField name="sku" label="Código (SKU)" required defaultValue={articulo?.sku ?? ''} />
-          <TextField name="marca" label="Marca (opcional)" defaultValue={articulo?.marca ?? ''} />
-          <TextField name="precioVenta" label="Precio de venta (opcional)" type="number" slotProps={{ htmlInput: { min: 0, step: '0.01' } }} defaultValue={articulo?.precioVenta ?? ''} />
-          <TextField name="ultimoPrecioCompra" label="Último precio de compra (opcional)" type="number" slotProps={{ htmlInput: { min: 0, step: 'any' } }} defaultValue={articulo?.ultimoPrecioCompra ?? ''} />
+          <TextField name="ultimoPrecioCompra" label="Último precio de compra (opcional)" type="number" slotProps={{ htmlInput: { min: 0, step: 'any' } }} value={precioCompra}
+            onChange={(event) => {
+              const value = event.target.value
+              setPrecioCompra(value)
+              const compra = Number(value)
+              if (value !== '' && Number.isFinite(compra) && formulas.data) {
+                const tarjeta = calcularFormula(formulas.data.formulaTarjeta, compra)
+                const efectivo = calcularFormula(formulas.data.formulaEfectivo, compra)
+                if (tarjeta !== null) setPrecioTarjeta(tarjeta)
+                if (efectivo !== null) setPrecioEfectivo(efectivo)
+              }
+            }} />
+          <TextField name="precioVentaTarjeta" label="Precio de venta con tarjeta" type="number" value={precioTarjeta} onChange={(event) => setPrecioTarjeta(event.target.value)} slotProps={{ htmlInput: { min: 0, step: '0.01' } }} />
+          <TextField name="precioVentaEfectivo" label="Precio de venta con efectivo" type="number" value={precioEfectivo} onChange={(event) => setPrecioEfectivo(event.target.value)} slotProps={{ htmlInput: { min: 0, step: '0.01' } }} />
         </Box>
       </Tarjeta>
 
@@ -125,6 +160,9 @@ function Formulario({ articulo, inventario }: { articulo?: Articulo; inventario:
               <TextField name="stockInicial" label="¿Cuántos hay?" type="number" required defaultValue={0} slotProps={{ htmlInput: { min: 0 } }} />
               <TextField name="proveedorIds" label="Proveedores" select required defaultValue={[]} slotProps={{ select: { multiple: true } }}>
                 {proveedores.data?.map(({ id, nombre }) => <MenuItem key={id} value={id}>{nombre}</MenuItem>)}
+              </TextField>
+              <TextField name="categoriaIds" label="Categorías" select required defaultValue={[]} slotProps={{ select: { multiple: true } }}>
+                {categorias.data?.map(({ id, nombre }) => <MenuItem key={id} value={id}>{nombre}</MenuItem>)}
               </TextField>
             </>
           )}

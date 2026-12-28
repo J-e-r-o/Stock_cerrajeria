@@ -7,6 +7,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
   MenuItem,
   Paper,
   Table,
@@ -20,6 +21,8 @@ import {
 } from '@mui/material'
 import BuildOutlined from '@mui/icons-material/BuildOutlined'
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined'
+import AddOutlined from '@mui/icons-material/AddOutlined'
+import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined'
 import PointOfSaleOutlined from '@mui/icons-material/PointOfSaleOutlined'
 import ReportProblemOutlined from '@mui/icons-material/ReportProblemOutlined'
@@ -58,11 +61,15 @@ const tipos: Record<string, Tipo> = {
 
 const etiqueta = (articulo: Articulo) => `${articulo.sku} - ${articulo.nombre}`
 
+type Linea = { key: number; articuloId?: number; cantidad: number }
+
 export default function Movimientos() {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [tipoSeleccionado, setTipoSeleccionado] = useState('entrada')
-  const [articuloInvalido, setArticuloInvalido] = useState(false)
+  const [lineas, setLineas] = useState<Linea[]>([{ key: 1, cantidad: 1 }])
+  const [lineasInvalidas, setLineasInvalidas] = useState<number[]>([])
+  const [siguienteLinea, setSiguienteLinea] = useState(2)
   const movimientos = useQuery({ queryKey: ['movimientos'], queryFn: () => api<Movimiento[]>('/api/v1/movimientos') })
   const almacenes = useQuery({ queryKey: ['almacenes'], queryFn: () => api<Almacen[]>('/api/v1/almacenes') })
   const articulos = useQuery({ queryKey: ['articulos'], queryFn: () => api<Articulo[]>('/api/v1/articulos') })
@@ -86,17 +93,18 @@ export default function Movimientos() {
 
   function openForm() {
     setTipoSeleccionado('entrada')
-    setArticuloInvalido(false)
+    setLineas([{ key: siguienteLinea, cantidad: 1 }])
+    setSiguienteLinea((actual) => actual + 1)
+    setLineasInvalidas([])
     setOpen(true)
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    // Match the visible text, so a half-typed search never registers the previous article
-    const articulo = articulos.data?.find((item) => etiqueta(item) === form.get('articulo'))
-    setArticuloInvalido(!articulo)
-    if (!articulo) return
+    const invalidas = lineas.filter((linea) => !linea.articuloId || !Number.isInteger(linea.cantidad) || linea.cantidad <= 0).map((linea) => linea.key)
+    setLineasInvalidas(invalidas)
+    if (invalidas.length > 0) return
     const tipo = tipoSeleccionado
     const origen = form.get('origen') ? Number(form.get('origen')) : undefined
     const destino = form.get('destino') ? Number(form.get('destino')) : undefined
@@ -109,7 +117,7 @@ export default function Movimientos() {
       canal,
       nroOrden,
       descripcion: form.get('descripcion') || undefined,
-      lineas: [{ articuloId: articulo.id, cantidad: Number(form.get('cantidad')) }],
+      lineas: lineas.map(({ articuloId, cantidad }) => ({ articuloId, cantidad })),
     })
   }
 
@@ -141,35 +149,70 @@ export default function Movimientos() {
               ))}
             </Box>
             <Typography sx={{ fontWeight: 600, mb: 2 }}>2. Completá los datos</Typography>
+            <Typography variant="body2" sx={{ mb: 1 }}>Productos</Typography>
+            <Box sx={{ display: 'grid', gap: 1.5, mb: 2 }}>
+              {lineas.map((linea) => {
+                const articulo = articulos.data?.find((item) => item.id === linea.articuloId) ?? null
+                const invalida = lineasInvalidas.includes(linea.key)
+                return (
+                  <Box key={linea.key} sx={{ display: 'grid', gap: 1, gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) 130px 40px' }, alignItems: 'start' }}>
+                    <Autocomplete
+                      options={articulos.data ?? []}
+                      value={articulo}
+                      getOptionLabel={etiqueta}
+                      getOptionKey={(item) => item.id}
+                      isOptionEqualToValue={(option, value) => option.id === value.id}
+                      loading={articulos.isLoading}
+                      noOptionsText="No se encontraron artículos"
+                      autoHighlight
+                      onChange={(_, seleccionado) => {
+                        setLineas((actual) => actual.map((item) => item.key === linea.key ? { ...item, articuloId: seleccionado?.id } : item))
+                        setLineasInvalidas((actual) => actual.filter((key) => key !== linea.key))
+                      }}
+                      renderInput={(params) => (
+                        <TextField
+                          {...params}
+                          label="Artículo"
+                          required
+                          error={invalida && !linea.articuloId}
+                          helperText={invalida && !linea.articuloId ? 'Elegí un artículo de la lista.' : undefined}
+                        />
+                      )}
+                    />
+                    <TextField
+                      label={tipoSeleccionado === 'ajuste' ? 'Contado' : 'Cantidad'}
+                      type="number"
+                      required
+                      value={linea.cantidad}
+                      error={invalida && (!Number.isInteger(linea.cantidad) || linea.cantidad <= 0)}
+                      slotProps={{ htmlInput: { min: 1 } }}
+                      onChange={(event) => {
+                        const cantidad = Number(event.target.value)
+                        setLineas((actual) => actual.map((item) => item.key === linea.key ? { ...item, cantidad } : item))
+                      }}
+                    />
+                    <IconButton
+                      aria-label="Eliminar producto"
+                      disabled={lineas.length === 1}
+                      onClick={() => setLineas((actual) => actual.filter((item) => item.key !== linea.key))}
+                    >
+                      <DeleteOutlined />
+                    </IconButton>
+                  </Box>
+                )
+              })}
+              <Button
+                startIcon={<AddOutlined />}
+                onClick={() => {
+                  setLineas((actual) => [...actual, { key: siguienteLinea, cantidad: 1 }])
+                  setSiguienteLinea((actual) => actual + 1)
+                }}
+                sx={{ justifySelf: 'start' }}
+              >
+                Agregar producto
+              </Button>
+            </Box>
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
-              <Autocomplete
-                options={articulos.data ?? []}
-                getOptionLabel={etiqueta}
-                getOptionKey={(articulo) => articulo.id}
-                isOptionEqualToValue={(option, value) => option.id === value.id}
-                loading={articulos.isLoading}
-                noOptionsText="No se encontraron artículos"
-                autoHighlight
-                onChange={() => setArticuloInvalido(false)}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    name="articulo"
-                    label="Artículo (buscá por nombre o código)"
-                    required
-                    error={articuloInvalido}
-                    helperText={articuloInvalido && 'Elegí un artículo de la lista.'}
-                  />
-                )}
-              />
-              <TextField
-                name="cantidad"
-                label={tipoSeleccionado === 'ajuste' ? '¿Cuántos contaste?' : '¿Cuántos?'}
-                type="number"
-                required
-                defaultValue={1}
-                slotProps={{ htmlInput: { min: 1 } }}
-              />
               {tipoSeleccionado === 'venta' && (
                 <>
                   <TextField name="canal" label="¿Dónde se vendió?" select defaultValue="mostrador">

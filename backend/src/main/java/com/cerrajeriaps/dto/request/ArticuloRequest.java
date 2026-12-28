@@ -27,6 +27,10 @@ public class ArticuloRequest {
     @PositiveOrZero
     private BigDecimal precioVenta;
     @PositiveOrZero
+    private BigDecimal precioVentaTarjeta;
+    @PositiveOrZero
+    private BigDecimal precioVentaEfectivo;
+    @PositiveOrZero
     private BigDecimal ultimoPrecioCompra;
     @NotNull
     @PositiveOrZero
@@ -37,4 +41,5 @@ public class ArticuloRequest {
     private Long almacenInicialId;
     private Integer stockInicial;
     private List<Long> proveedorIds;
+    private List<Long> categoriaIds;
 }

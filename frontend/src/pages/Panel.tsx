@@ -1,12 +1,14 @@
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardActionArea,
   CardContent,
   LinearProgress,
   Skeleton,
   Stack,
+  TextField,
   Table,
   TableBody,
   TableCell,
@@ -15,6 +17,7 @@ import {
   Typography,
 } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { api } from '../api'
 import PageHeader from '../PageHeader'
@@ -23,6 +26,7 @@ import BarsSkeleton from '../BarsSkeleton'
 import TableSkeleton from '../TableSkeleton'
 import { pesos } from '../format'
 import { ajustes, sections } from '../sections'
+import { InformesContenido } from './Informes'
 
 type ProductoStock = {
   id: number
@@ -71,7 +75,46 @@ export default function Panel() {
         ))}
       </Box>
       <Resumen />
+      <FormulasPrecios />
+      <Typography variant="h5" sx={{ mt: 4, mb: 2 }}>Informes</Typography>
+      <InformesContenido />
     </>
+  )
+}
+
+function FormulasPrecios() {
+  const [tarjeta, setTarjeta] = useState('')
+  const [efectivo, setEfectivo] = useState('')
+  const config = useQuery({
+    queryKey: ['precios-config'],
+    queryFn: () => api<{ formulaTarjeta: string; formulaEfectivo: string }>('/api/v1/configuracion/precios'),
+  })
+  useEffect(() => {
+    if (config.data) {
+      setTarjeta(config.data.formulaTarjeta)
+      setEfectivo(config.data.formulaEfectivo)
+    }
+  }, [config.data])
+
+  async function guardar() {
+    await api('/api/v1/configuracion/precios', {
+      method: 'PUT',
+      body: JSON.stringify({ formulaTarjeta: tarjeta, formulaEfectivo: efectivo }),
+    })
+  }
+
+  return (
+    <Card variant="outlined" sx={{ mt: 3, p: 2 }}>
+      <Typography variant="h6" sx={{ mb: 1 }}>Fórmulas de precios de venta</Typography>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
+        Usá <strong>precioCompra</strong> (también acepta <strong>compra</strong>) y operaciones +, -, *, /.
+      </Typography>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+        <TextField fullWidth label="Precio de venta con tarjeta" value={tarjeta} onChange={(event) => setTarjeta(event.target.value)} />
+        <TextField fullWidth label="Precio de venta con efectivo" value={efectivo} onChange={(event) => setEfectivo(event.target.value)} />
+        <Button variant="contained" onClick={guardar} disabled={config.isLoading || !tarjeta || !efectivo}>Guardar</Button>
+      </Stack>
+    </Card>
   )
 }
 

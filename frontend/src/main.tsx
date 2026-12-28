@@ -18,7 +18,6 @@ import Catalogos from './pages/Catalogos'
 import Configurar from './pages/Configurar'
 import Panel from './pages/Panel'
 import InventarioFisico from './pages/InventarioFisico'
-import Informes from './pages/Informes'
 import Ajustes from './pages/Ajustes'
 import Olvide from './pages/Olvide'
 import Personal from './pages/Personal'
@@ -51,7 +50,6 @@ const router = createBrowserRouter([
       { path: '/inventario-fisico', element: <InventarioFisico /> },
       { path: '/catalogos', element: <Catalogos /> },
       { path: '/personal', element: <Personal /> },
-      { path: '/informes', element: <Informes /> },
       { path: '/ajustes', element: <Ajustes /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
