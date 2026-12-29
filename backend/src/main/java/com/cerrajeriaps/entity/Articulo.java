@@ -17,7 +17,7 @@ import java.math.BigDecimal;
         + "(ultimo_precio_compra IS NULL OR ultimo_precio_compra >= 0) "
         + "AND (precio_venta_tarjeta IS NULL OR precio_venta_tarjeta >= 0) "
         + "AND (precio_venta_efectivo IS NULL OR precio_venta_efectivo >= 0) "
-        + "AND stock_minimo >= 0 AND estado IN ('activo', 'inactivo')")
+        + "AND stock_minimo >= 0 AND estado IN ('activo', 'inactivo') AND moneda IN ('pesos', 'dolares')")
 public class Articulo {
 
     @Id
@@ -48,9 +48,17 @@ public class Articulo {
     @Column(name = "ultimo_precio_compra", precision = 12, scale = 2)
     private BigDecimal ultimoPrecioCompra;
 
+    /** Of all its prices */
+    @Column(nullable = false)
+    private String moneda = "pesos";
+
     @Column(name = "stock_minimo", nullable = false)
     private Integer stockMinimo = 0;
 
     @Column(nullable = false)
     private String estado = "activo";
+
+    public boolean enDolares() {
+        return "dolares".equals(moneda);
+    }
 }

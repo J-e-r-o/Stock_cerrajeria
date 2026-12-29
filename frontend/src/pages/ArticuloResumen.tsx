@@ -7,13 +7,11 @@ import { Link, useLocation, useParams } from 'react-router'
 import { api } from '../api'
 import { buscarArticulo, rutaArticulo } from '../articulos'
 import { Miniatura } from '../CampoImagen'
-import { pesos } from '../format'
+import { importe } from '../format'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import { Tarjeta, type Opcion } from './Articulo'
 import { StockChip, type Stock } from './Inventario'
-
-const precio = (valor?: number) => valor == null ? '-' : pesos(valor)
 
 /** What an article is made of, to read. Editing is another page. */
 export default function ArticuloResumen() {
@@ -44,6 +42,7 @@ export default function ArticuloResumen() {
   const queries = [articulo, stock, almacenes, categorias, proveedores, propias, propios]
   const nombre = (opciones: Opcion[] | undefined, buscado: number) => opciones?.find((item) => item.id === buscado)?.nombre ?? buscado
   const { data } = articulo
+  const precio = (valor?: number) => valor == null ? '-' : importe(valor, data?.moneda)
   const existencias = stock.data?.filter((item) => item.articuloId === id && item.cantidad > 0) ?? []
   const total = existencias.reduce((suma, { cantidad }) => suma + cantidad, 0)
 
@@ -93,7 +92,7 @@ export default function ArticuloResumen() {
                 <Dato label="Total">
                   <StockChip total={total} minimo={data.stockMinimo} /> <strong>{total}</strong>
                 </Dato>
-                <Dato label="Avisa cuando quedan">{data.stockMinimo}</Dato>
+                <Dato label="Stock mínimo">{data.stockMinimo}</Dato>
               </Lista>
             </Tarjeta>
           )}
@@ -115,11 +114,11 @@ export default function ArticuloResumen() {
   )
 }
 
-const Lista = ({ children }: { children: ReactNode }) => (
+export const Lista = ({ children }: { children: ReactNode }) => (
   <Stack component="dl" spacing={1} divider={<Divider component="div" role="presentation" />} sx={{ m: 0 }}>{children}</Stack>
 )
 
-function Dato({ label, children }: { label: ReactNode; children: ReactNode }) {
+export function Dato({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 2 }}>
       <Typography component="dt" color="textSecondary">{label}</Typography>

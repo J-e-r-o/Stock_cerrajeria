@@ -18,6 +18,7 @@ public class ArticuloResponse {
     private BigDecimal precioVentaTarjeta;
     private BigDecimal precioVentaEfectivo;
     private BigDecimal ultimoPrecioCompra;
+    private String moneda;
     private Integer stockMinimo;
     private String estado;
 }

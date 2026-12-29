@@ -78,7 +78,7 @@ function Elegir({ onCancel, onElegida }: { onCancel: () => void; onElegida: (url
       setFoto({ blob, src: URL.createObjectURL(blob) })
       setWeb('')
     } catch {
-      setError('No se pudo abrir ese archivo. Probá con una imagen JPG o PNG.')
+      setError('No se pudo abrir ese archivo. Pruebe con una imagen JPG o PNG.')
     }
     // To be able to choose the same file again
     input.value = ''
@@ -98,7 +98,7 @@ function Elegir({ onCancel, onElegida }: { onCancel: () => void; onElegida: (url
       <DialogContent>
         <Stack spacing={2}>
           <Button component="label" variant="outlined" startIcon={<UploadFileOutlined />}>
-            Elegir un archivo
+            Seleccionar archivo
             <Box component="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={elegirArchivo}
               sx={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
           </Button>
@@ -109,7 +109,7 @@ function Elegir({ onCancel, onElegida }: { onCancel: () => void; onElegida: (url
             value={web}
             onChange={(event) => { setWeb(event.target.value); setFoto(undefined); setError('') }}
             error={!!web && !src}
-            helperText={web && !src ? 'Tiene que empezar con http:// o https://' : undefined}
+            helperText={web && !src ? 'Debe empezar con http:// o https://' : undefined}
             slotProps={{ htmlInput: { maxLength: 2048, inputMode: 'url' } }}
           />
           {error && <Alert severity="error">{error}</Alert>}
@@ -117,7 +117,7 @@ function Elegir({ onCancel, onElegida }: { onCancel: () => void; onElegida: (url
             <Box sx={{ textAlign: 'center' }}>
               <Miniatura key={src} src={src} alt="Vista previa" lado={200}
                 onLoad={() => setCargada(src)}
-                onError={() => setError('No se pudo ver una imagen en esa dirección. Tiene que ser la de la imagen, no la de la página.')} />
+                onError={() => setError('No se encontró una imagen en esa dirección. Debe ser la dirección de la imagen, no la de la página.')} />
             </Box>
           )}
         </Stack>

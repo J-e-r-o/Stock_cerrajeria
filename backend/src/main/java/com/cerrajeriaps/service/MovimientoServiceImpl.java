@@ -72,6 +72,7 @@ public class MovimientoServiceImpl implements MovimientoService {
         movimiento.setTipo(request.getTipo());
         movimiento.setDescripcion(request.getDescripcion());
         movimiento.setCanal(request.getCanal());
+        movimiento.setFormaPago(request.getFormaPago());
         movimiento.setNroOrden(request.getNroOrden());
         movimiento.setCotizacionDolar(request.getCotizacionDolar());
         if (request.getAlmacenOrigenId() != null) {
@@ -153,12 +154,15 @@ public class MovimientoServiceImpl implements MovimientoService {
         }
 
         if (!tipo.equals("venta") && (request.getClienteId() != null
-                || request.getCanal() != null || request.getNroOrden() != null)) {
-            throw badRequest("Cliente, canal y orden solo corresponden a ventas");
+                || request.getCanal() != null || request.getNroOrden() != null || request.getFormaPago() != null)) {
+            throw badRequest("Cliente, canal, orden y forma de pago solo corresponden a ventas");
         }
         if (request.getCanal() != null
                 && !List.of("mostrador", "mercado_libre", "shopify").contains(request.getCanal())) {
             throw badRequest("Canal inválido");
+        }
+        if (request.getFormaPago() != null && !List.of("efectivo", "tarjeta").contains(request.getFormaPago())) {
+            throw badRequest("Forma de pago inválida");
         }
 
         if (!entrada && request.getCotizacionDolar() != null) {
@@ -168,7 +172,7 @@ public class MovimientoServiceImpl implements MovimientoService {
         Set<Long> articulos = new HashSet<>();
         for (MovimientoLineaRequest linea : request.getLineas()) {
             if (!ajuste && linea.getCantidad() < 1) {
-                throw badRequest("La cantidad tiene que ser mayor que 0");
+                throw badRequest("La cantidad debe ser mayor que 0");
             }
             if (!articulos.add(linea.getArticuloId())) {
                 throw badRequest("No puede haber artículos repetidos en un movimiento");
@@ -189,7 +193,12 @@ public class MovimientoServiceImpl implements MovimientoService {
             case "entrada" -> {
                 addStock(articulo, movimiento.getAlmacenDestino(), linea.getCantidad());
                 if (linea.getPrecioUnitario() != null) {
-                    priceFormulaService.changePurchasePrice(articulo, linea.getPrecioUnitario());
+                    BigDecimal compra = linea.getPrecioUnitario();
+                    if (articulo.enDolares()) {
+                        compra = linea.getPrecioDolares() != null ? linea.getPrecioDolares()
+                                : compra.divide(priceFormulaService.requireCotizacionDolar(), 2, RoundingMode.HALF_UP);
+                    }
+                    priceFormulaService.changePurchasePrice(articulo, compra);
                     articuloRepository.save(articulo);
                 }
             }
@@ -218,7 +227,7 @@ public class MovimientoServiceImpl implements MovimientoService {
         if (updated != 1) {
             int quedan = stockRepository.findById(new StockId(articulo.getId(), almacen.getId()))
                     .map(Stock::getCantidad).orElse(0);
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "No alcanza el stock de "
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No hay stock suficiente de "
                     + articulo.getNombre() + " en " + almacen.getNombre() + ": quedan " + quedan);
         }
     }
@@ -245,6 +254,7 @@ public class MovimientoServiceImpl implements MovimientoService {
         response.setAlmacenDestinoId(movimiento.getAlmacenDestino() != null ? movimiento.getAlmacenDestino().getId() : null);
         response.setClienteId(movimiento.getCliente() != null ? movimiento.getCliente().getId() : null);
         response.setCanal(movimiento.getCanal());
+        response.setFormaPago(movimiento.getFormaPago());
         response.setNroOrden(movimiento.getNroOrden());
         response.setDescripcion(movimiento.getDescripcion());
         response.setCotizacionDolar(movimiento.getCotizacionDolar());

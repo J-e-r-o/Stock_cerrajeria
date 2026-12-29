@@ -17,6 +17,7 @@ import java.time.OffsetDateTime;
 @Check(constraints = """
         tipo IN ('entrada', 'venta', 'consumo', 'perdida', 'transferencia', 'ajuste')
         AND (canal IS NULL OR canal IN ('mostrador', 'mercado_libre', 'shopify'))
+        AND (forma_pago IS NULL OR (tipo = 'venta' AND forma_pago IN ('efectivo', 'tarjeta')))
         AND (tipo = 'venta' OR (cliente_id IS NULL AND canal IS NULL AND nro_orden IS NULL))
         AND (
             (tipo = 'entrada' AND almacen_origen_id IS NULL AND almacen_destino_id IS NOT NULL)
@@ -50,6 +51,10 @@ public class Movimiento {
     private Cliente cliente;
 
     private String canal;
+
+    /** 'efectivo' or 'tarjeta'. Null in what is not a venta, and in the ones before V10. */
+    @Column(name = "forma_pago")
+    private String formaPago;
 
     @Column(name = "nro_orden")
     private String nroOrden;

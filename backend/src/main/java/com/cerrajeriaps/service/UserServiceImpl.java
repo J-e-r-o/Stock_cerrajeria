@@ -74,7 +74,7 @@ public class UserServiceImpl implements UserService {
         try {
             user = this.userRepository.save(user);
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error saving the user " + e.getMessage());
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo guardar el usuario", e);
         }
 
         if (invite) {
@@ -152,7 +152,7 @@ public class UserServiceImpl implements UserService {
 
     private void requestEmailChange(User user, String newEmail) {
         if (newEmail.equals(user.getEmail())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ese ya es tu email");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ese ya es su email");
         }
         checkNewEmail(newEmail);
         user.setPendingEmail(newEmail);
@@ -236,8 +236,8 @@ public class UserServiceImpl implements UserService {
 
     private void checkPassword(User user, String currentPassword) {
         if (user.passwordBlocked()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tu contraseña se bloqueó por demasiados intentos. "
-                    + "Cerrá la sesión y elegí otra desde «¿Olvidaste tu contraseña?»");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Su contraseña se bloqueó por demasiados intentos. "
+                    + "Cierre la sesión y elija otra desde «¿Olvidó su contraseña?»");
         }
         if (isBlank(currentPassword) || !passwordEncoder.matches(currentPassword, user.getPassword())) {
             userRepository.countFailedPassword(user.getId());
@@ -248,7 +248,7 @@ public class UserServiceImpl implements UserService {
 
     private void checkGoogle(User user, String credential) {
         if (isBlank(credential) || !googleService.accountId(credential).equals(user.getGoogleId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirmá con la cuenta de Google que tenés conectada");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirme con la cuenta de Google que tiene conectada");
         }
     }
 
@@ -261,7 +261,7 @@ public class UserServiceImpl implements UserService {
     public void deleteUser(UUID publicId, String currentEmail){
         User user =  userRepository.findByPublicId(publicId).orElseThrow(()-> new UserNotFoundException("User not found."));
         if (user.getEmail().equals(currentEmail)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "No podés eliminar tu propio usuario");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No puede eliminar su propio usuario");
         }
         userRepository.delete(user);
     }

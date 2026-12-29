@@ -39,7 +39,7 @@ export default function Cierre() {
 
   function descargarCsv() {
     const rows = [
-      ['Periodo', 'Código', 'Articulo', 'Almacen', 'Cantidad', 'Valor'],
+      ['Periodo', 'Código', 'Artículo', 'Almacén', 'Cantidad', 'Valor'],
       ...(cierre.data ?? []).map((item) => [
         item.periodo, item.sku, item.articulo, item.almacen, item.cantidad, item.valor,
       ]),

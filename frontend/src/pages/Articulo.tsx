@@ -1,16 +1,17 @@
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
-import { Box, Button, Divider, MenuItem, Paper, Skeleton, Stack, TextField, Typography } from '@mui/material'
+import { Box, Button, Divider, Link as Enlace, MenuItem, Paper, Skeleton, Stack, TextField, Typography } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
-import { buscarArticulo, calcularFormula, rutaArticulo, sigueFormula, type Articulo } from '../articulos'
+import { buscarArticulo, calcularFormula, enPesos, rutaArticulo, sigueFormula, usePreciosConfig, type Articulo } from '../articulos'
 import { getSession } from '../auth'
 import ConfirmDialog from '../ConfirmDialog'
-import { pesos } from '../format'
+import { importe, pesos } from '../format'
 import Buscador from '../Buscador'
 import CampoImagen from '../CampoImagen'
+import CampoNumero from '../CampoNumero'
 import { formValues } from '../formValues'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
@@ -49,7 +50,7 @@ export default function EditarArticulo() {
           : <Skeleton variant="rounded" height={420} />
       ) : (
         <Formulario articulo={articulo.data} volver={volver} estado={estado}>
-          {(agregar, creado) => articulo.data && <Relaciones articuloId={articulo.data.id} agregar={agregar} creado={creado} />}
+          {(agregar, creado) => articulo.data && <Relaciones articuloId={articulo.data.id} moneda={articulo.data.moneda} agregar={agregar} creado={creado} />}
         </Formulario>
       )}
     </Box>
@@ -81,20 +82,34 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
   const almacenes = useQuery({ queryKey: ['almacenes'], queryFn: () => api<Opcion[]>('/api/v1/almacenes'), enabled: !articulo })
   const proveedores = useQuery({ queryKey: ['proveedores'], queryFn: () => api<Opcion[]>('/api/v1/proveedores'), enabled: !articulo })
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api<Opcion[]>('/api/v1/categorias'), enabled: !articulo })
-  const formulas = useQuery({
-    queryKey: ['precios-config'],
-    queryFn: () => api<{ formulaTarjeta: string; formulaEfectivo: string }>('/api/v1/configuracion/precios'),
-  })
+  const formulas = usePreciosConfig()
+  const cotizacion = formulas.data?.cotizacionDolar
+  const [moneda, setMoneda] = useState(String(valor('moneda', articulo?.moneda ?? 'pesos')))
   const [precioCompra, setPrecioCompra] = useState(valor('ultimoPrecioCompra', articulo?.ultimoPrecioCompra))
   const [precioTarjeta, setPrecioTarjeta] = useState(valor('precioVentaTarjeta', articulo?.precioVentaTarjeta))
   const [precioEfectivo, setPrecioEfectivo] = useState(valor('precioVentaEfectivo', articulo?.precioVentaEfectivo))
+  const enDolares = moneda === 'dolares' ? ' (US$)' : ''
   // The last one that was not empty, to know if the sale prices came from it
   const compraAnterior = useRef(precioCompra)
   const calcular = (formula: string | undefined, compra: string | number) =>
     formula && compra !== '' ? calcularFormula(formula, Number(compra)) : null
-  const segunFormula = (formula: string | undefined, precio: string | number) => {
+  /** What a price in dollars is in pesos */
+  const equivale = (precio: string | number) => {
+    const valor = moneda === 'dolares' && precio !== '' ? enPesos(Number(precio), moneda, cotizacion) : undefined
+    return valor === undefined ? '' : `Son ${pesos(valor)}. `
+  }
+  const ayuda = (formula: string | undefined, precio: string | number, cambiar: (precio: number) => void) => {
     const calculado = calcular(formula, precioCompra)
-    return calculado !== null && !sigueFormula(precio, calculado) ? `Según la fórmula: ${pesos(calculado)}` : undefined
+    return (
+      <>
+        {equivale(precio)}
+        {calculado !== null && !sigueFormula(precio, calculado) && (
+          <Enlace component="button" type="button" onClick={() => cambiar(calculado)}>
+            Restablecer precio de la fórmula: {importe(calculado, moneda)}
+          </Enlace>
+        )}
+      </>
+    )
   }
   const save = useMutation({
     mutationFn: (body: object) => api<Articulo>(
@@ -133,6 +148,7 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
       precioVentaTarjeta: precioTarjeta === '' ? null : Number(precioTarjeta),
       precioVentaEfectivo: precioEfectivo === '' ? null : Number(precioEfectivo),
       ultimoPrecioCompra: precioCompra === '' ? null : Number(precioCompra),
+      moneda,
       stockMinimo: number('stockMinimo'),
       estado: text('estado'),
       ...(!articulo && {
@@ -153,9 +169,14 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
             <TextField name="nombre" label="Nombre" required defaultValue={valor('nombre', articulo?.nombre ?? pedido?.nombre)} sx={{ gridColumn: '1 / -1' }} />
             <TextField name="sku" label="Código" required defaultValue={valor('sku', articulo?.sku)} />
             <TextField name="marca" label="Marca (opcional)" defaultValue={valor('marca', articulo?.marca)} />
-            <TextField name="ultimoPrecioCompra" label="Último precio de compra (opcional)" type="number" slotProps={{ htmlInput: { min: 0, step: 'any' } }} value={precioCompra} sx={{ gridColumn: '1 / -1' }}
-              onChange={(event) => {
-                const value = event.target.value
+            <TextField name="moneda" label="Moneda de los precios" select value={moneda} onChange={(event) => setMoneda(event.target.value)}
+              error={moneda === 'dolares' && !!formulas.data && !cotizacion}
+              helperText={moneda !== 'dolares' || !formulas.data ? undefined
+                : cotizacion ? `A ${pesos(cotizacion)} por dólar, según el BROU.` : 'Todavía no se pudo obtener la cotización del dólar del BROU. Intente de nuevo más tarde.'}>
+              <MenuItem value="pesos">Pesos</MenuItem><MenuItem value="dolares">Dólares</MenuItem>
+            </TextField>
+            <CampoNumero name="ultimoPrecioCompra" label={`Último precio de compra${enDolares} (opcional)`} decimales={10} value={precioCompra} helperText={equivale(precioCompra)}
+              onChange={(value) => {
                 setPrecioCompra(value)
                 if (value === '') return
                 const { formulaTarjeta, formulaEfectivo } = formulas.data ?? {}
@@ -165,8 +186,8 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
                 if (efectivo !== null && sigueFormula(precioEfectivo, calcular(formulaEfectivo, compraAnterior.current))) setPrecioEfectivo(efectivo)
                 compraAnterior.current = value
               }} />
-            <TextField name="precioVentaTarjeta" label="Precio de venta con tarjeta" type="number" value={precioTarjeta} onChange={(event) => setPrecioTarjeta(event.target.value)} helperText={segunFormula(formulas.data?.formulaTarjeta, precioTarjeta)} slotProps={{ htmlInput: { min: 0, step: '0.01' } }} />
-            <TextField name="precioVentaEfectivo" label="Precio de venta con efectivo" type="number" value={precioEfectivo} onChange={(event) => setPrecioEfectivo(event.target.value)} helperText={segunFormula(formulas.data?.formulaEfectivo, precioEfectivo)} slotProps={{ htmlInput: { min: 0, step: '0.01' } }} />
+            <CampoNumero name="precioVentaTarjeta" label={`Precio de venta con tarjeta${enDolares}`} value={precioTarjeta} onChange={setPrecioTarjeta} helperText={ayuda(formulas.data?.formulaTarjeta, precioTarjeta, setPrecioTarjeta)} />
+            <CampoNumero name="precioVentaEfectivo" label={`Precio de venta con efectivo${enDolares}`} value={precioEfectivo} onChange={setPrecioEfectivo} helperText={ayuda(formulas.data?.formulaEfectivo, precioEfectivo, setPrecioEfectivo)} />
           </Box>
         </Tarjeta>
 
@@ -174,22 +195,21 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
           <Box sx={dosColumnas}>
             {!articulo && (
               <>
-                <Buscador name="almacenInicialId" label="¿En qué almacén está?" required options={almacenes.data}
+                <Buscador name="almacenInicialId" label="Almacén" required options={almacenes.data}
                   defaultValue={elegidos('almacenInicialId').slice(-1)} agregar={agregar('almacen', 'almacenInicialId')} />
-                <TextField name="stockInicial" label="¿Cuántos hay?" type="number" required defaultValue={valor('stockInicial', 0)} slotProps={{ htmlInput: { min: 0 } }} />
+                <CampoNumero name="stockInicial" label="Cantidad" decimales={0} required defaultValue={valor('stockInicial', 0)} />
                 <Buscador name="proveedorIds" label="Proveedores" multiple required options={proveedores.data}
                   defaultValue={elegidos('proveedorIds')} agregar={agregar('proveedor', 'proveedorIds')} />
                 <Buscador name="categoriaIds" label="Categorías" multiple required options={categorias.data}
                   defaultValue={elegidos('categoriaIds')} agregar={agregar('categoria', 'categoriaIds')} />
               </>
             )}
-            <TextField
+            <CampoNumero
               name="stockMinimo"
-              label="Avisarme cuando queden"
-              helperText="Con 0, avisa recién cuando se termina."
-              type="number"
+              label="Stock mínimo"
+              helperText="Se avisa al llegar a esta cantidad. Con 0, solo al agotarse."
+              decimales={0}
               required
-              slotProps={{ htmlInput: { min: 0 } }}
               defaultValue={valor('stockMinimo', articulo?.stockMinimo ?? 0)}
             />
           </Box>
@@ -219,16 +239,16 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
         onClose={() => blocker.reset?.()}
         onConfirm={() => blocker.proceed?.()}
       >
-        Se pierde lo que completaste.
+        Se perderán los datos ingresados.
       </ConfirmDialog>
     </Stack>
   )
 }
 
-const ALINSTANTE = 'Agregar y quitar se guarda en el momento.'
+const ALINSTANTE = 'Los cambios se guardan automáticamente.'
 
 /** Categories and suppliers of an existing article. Each change is saved right away. */
-function Relaciones({ articuloId, agregar, creado }: { articuloId: number } & Pick<Agregar, 'agregar' | 'creado'>) {
+function Relaciones({ articuloId, moneda, agregar, creado }: { articuloId: number; moneda: string } & Pick<Agregar, 'agregar' | 'creado'>) {
   const queryClient = useQueryClient()
   const url = `/api/v1/articulos/${articuloId}`
   const nuevo = (item: Item) => creado?.campo === item ? [creado.id] : []
@@ -279,7 +299,7 @@ function Relaciones({ articuloId, agregar, creado }: { articuloId: number } & Pi
       <Tarjeta title="Proveedores" hint={ALINSTANTE}>
         {propios.data?.map((item) => (
           <Fila key={item.proveedorId} disabled={change.isPending}
-            text={`${nombre(proveedores.data, item.proveedorId)}${item.precioCompra != null ? ` - ${pesos(item.precioCompra)}` : ''}`}
+            text={`${nombre(proveedores.data, item.proveedorId)}${item.precioCompra != null ? ` - ${importe(item.precioCompra, moneda)}` : ''}`}
             onRemove={() => change.mutate({
               path: `/proveedores/${item.proveedorId}`, done: 'Proveedor quitado',
               deshacer: { path: '/proveedores', body: { proveedorId: item.proveedorId, precioCompra: item.precioCompra ?? null }, done: 'Proveedor agregado' },
@@ -288,7 +308,7 @@ function Relaciones({ articuloId, agregar, creado }: { articuloId: number } & Pi
         <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, alignItems: { sm: 'center' }, mt: 1 }}>
           <Buscador label="Proveedor" options={proveedores.data} value={proveedorId} onChange={setProveedorId} sx={{ flex: 1 }}
             agregar={agregar('proveedor', 'proveedor')} />
-          <TextField label="Precio de compra (opcional)" type="number" value={precio} onChange={(event) => setPrecio(event.target.value)} sx={{ flex: 1 }} />
+          <CampoNumero label={`Precio de compra${moneda === 'dolares' ? ' (US$)' : ''} (opcional)`} value={precio} onChange={setPrecio} sx={{ flex: 1 }} />
           <Button variant="outlined" disabled={!proveedorId.length || change.isPending} onClick={() => change.mutate(
             { path: '/proveedores', body: { proveedorId: proveedorId[0], precioCompra: precio ? Number(precio) : null }, done: 'Proveedor agregado' },
             { onSuccess: () => { setProveedorId([]); setPrecio('') } },

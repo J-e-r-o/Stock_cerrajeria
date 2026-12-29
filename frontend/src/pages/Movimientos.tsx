@@ -2,12 +2,14 @@ import {
   Box,
   Button,
   Chip,
+  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   IconButton,
   MenuItem,
   Paper,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -18,6 +20,7 @@ import {
   Typography,
 } from '@mui/material'
 import BuildOutlined from '@mui/icons-material/BuildOutlined'
+import FilterListOutlined from '@mui/icons-material/FilterListOutlined'
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined'
 import AddOutlined from '@mui/icons-material/AddOutlined'
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
@@ -25,30 +28,41 @@ import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined'
 import PointOfSaleOutlined from '@mui/icons-material/PointOfSaleOutlined'
 import ReportProblemOutlined from '@mui/icons-material/ReportProblemOutlined'
 import SwapHoriz from '@mui/icons-material/SwapHoriz'
+import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
+import { enPesos, usePreciosConfig } from '../articulos'
 import Buscador from '../Buscador'
+import CampoNumero from '../CampoNumero'
+import { cumple, quien, SIN_FILTRO, type Filtro } from '../filtroMovimientos'
 import FormDialog from '../FormDialog'
-import { dolares, pesos, TIPOS } from '../format'
+import { CANALES, cuenta, dolares, fecha as dia, fechaHora, PAGOS, pesos, TIPOS } from '../format'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
 import { toast } from '../toast'
 import { useAgregar, useRegreso } from '../useAgregar'
+import { Dato, Lista } from './ArticuloResumen'
+import FiltroMovimientos from './FiltroMovimientos'
+import type { Cierre } from './InventarioFisico'
 
-type Movimiento = {
+export type Movimiento = {
   id: number
   fecha: string
   tipo: string
   almacenOrigenId?: number
   almacenDestinoId?: number
   clienteId?: number
+  canal?: string
+  formaPago?: string
+  nroOrden?: string
+  cotizacionDolar?: number
   descripcion?: string
   usuarioNombre?: string
   usuarioEmail?: string
-  lineas: { articuloId: number; proveedorId?: number; cantidad: number; precioDolares?: number }[]
+  lineas: { articuloId: number; proveedorId?: number; cantidad: number; precioUnitario?: number; precioDolares?: number }[]
   advertencia?: string
 }
 
@@ -56,20 +70,22 @@ type Almacen = { id: number; codigo: string; nombre: string }
 type Opcion = { id: number; nombre: string }
 type Articulo = {
   id: number; sku: string; nombre: string; estado: string
-  precioVentaEfectivo?: number; precioVentaTarjeta?: number
+  precioVentaEfectivo?: number; precioVentaTarjeta?: number; moneda: string
 }
 type Stock = { articuloId: number; almacenId: number; cantidad: number }
 
 // Each type asks only for the warehouses the API accepts for it
 type Tipo = { label: string; ayuda: string; icon: ReactNode; origen?: string; destino?: string }
 const tipos: Record<string, Tipo> = {
-  entrada: { label: TIPOS.entrada, ayuda: 'Llegó mercadería', icon: <LocalShippingOutlined />, destino: '¿A qué almacén entra?' },
-  venta: { label: TIPOS.venta, ayuda: 'Se vendió algo', icon: <PointOfSaleOutlined />, origen: '¿De qué almacén sale?' },
-  consumo: { label: TIPOS.consumo, ayuda: 'Se usó en un trabajo', icon: <BuildOutlined />, origen: '¿De qué almacén sale?' },
-  perdida: { label: TIPOS.perdida, ayuda: 'Se rompió o falta', icon: <ReportProblemOutlined />, origen: '¿De qué almacén falta?' },
-  transferencia: { label: TIPOS.transferencia, ayuda: 'Pasó a otro almacén', icon: <SwapHoriz />, origen: '¿De qué almacén sale?', destino: '¿A qué almacén va?' },
-  ajuste: { label: TIPOS.ajuste, ayuda: 'Conté y no coincide', icon: <FactCheckOutlined />, origen: '¿En qué almacén contaste?' },
+  entrada: { label: TIPOS.entrada, ayuda: 'Ingreso de mercadería', icon: <LocalShippingOutlined />, destino: 'Almacén de destino' },
+  venta: { label: TIPOS.venta, ayuda: 'Venta a un cliente', icon: <PointOfSaleOutlined />, origen: 'Almacén de origen' },
+  consumo: { label: TIPOS.consumo, ayuda: 'Uso en un trabajo', icon: <BuildOutlined />, origen: 'Almacén de origen' },
+  perdida: { label: TIPOS.perdida, ayuda: 'Rotura o faltante', icon: <ReportProblemOutlined />, origen: 'Almacén de origen' },
+  transferencia: { label: TIPOS.transferencia, ayuda: 'Traslado entre almacenes', icon: <SwapHoriz />, origen: 'Almacén de origen', destino: 'Almacén de destino' },
+  ajuste: { label: TIPOS.ajuste, ayuda: 'Corrección por conteo', icon: <FactCheckOutlined />, origen: 'Almacén del conteo' },
 }
+
+const nombreDe = (opciones: Opcion[] | undefined, id: number) => opciones?.find((opcion) => opcion.id === id)?.nombre
 
 type Linea = { key: number; articuloId?: number; proveedorId?: number; cantidad: string; precio: string }
 
@@ -93,6 +109,9 @@ export default function Movimientos() {
   // Back from adding something that was missing: the form opens as it was, with the new one chosen
   const [borrador, setBorrador] = useState(recibido)
   const [open, setOpen] = useState(!!borrador)
+  // Apart from being open: it keeps what it shows while it fades out
+  const [elegido, setElegido] = useState<Movimiento>()
+  const [resumenAbierto, setResumenAbierto] = useState(false)
   // Nothing chosen at first: a wrong type changes the stock the other way, and cannot be undone
   const [tipoSeleccionado, setTipoSeleccionado] = useState(borrador?.tipo ?? '')
   const [porTeclado, setPorTeclado] = useState(false)
@@ -113,12 +132,18 @@ export default function Movimientos() {
     textos: Object.fromEntries(new FormData(form.current!)) as Record<string, string>,
   }))
   const movimientos = useQuery({ queryKey: ['movimientos'], queryFn: () => api<Movimiento[]>('/api/v1/movimientos') })
+  const cierres = useQuery({ queryKey: ['stock-mensual'], queryFn: () => api<Cierre[]>('/api/v1/stock-mensual/cierres') })
+  // Apart from the dates of the filter: it is the exact moment, and they only have the minute
+  const [desdeCierre, setDesdeCierre] = useState(true)
+  const [filtro, setFiltro] = useState(SIN_FILTRO)
+  const [filtrar, setFiltrar] = useState(false)
   const almacenes = useQuery({ queryKey: ['almacenes'], queryFn: () => api<Almacen[]>('/api/v1/almacenes') })
   const articulos = useQuery({ queryKey: ['articulos'], queryFn: () => api<Articulo[]>('/api/v1/articulos') })
 
   const clientes = useQuery({ queryKey: ['clientes'], queryFn: () => api<Opcion[]>('/api/v1/clientes') })
   const proveedores = useQuery({ queryKey: ['proveedores'], queryFn: () => api<Opcion[]>('/api/v1/proveedores') })
   const stock = useQuery({ queryKey: ['stock'], queryFn: () => api<Stock[]>('/api/v1/stock') })
+  const config = usePreciosConfig()
   const inactivos = articulos.data?.filter(({ estado }) => estado === 'inactivo').map(({ id }) => id)
   const opciones = articulos.data?.map(({ id, sku, nombre }) => ({ id, sku, nombre: inactivos?.includes(id) ? `${nombre} (inactivo)` : nombre }))
   const tipoActual: Tipo | undefined = tipos[tipoSeleccionado]
@@ -127,28 +152,106 @@ export default function Movimientos() {
   const minimo = tipoSeleccionado === 'ajuste' ? 0 : 1
   const cantidadValida = ({ cantidad }: Linea) => cantidad !== '' && Number.isInteger(Number(cantidad)) && Number(cantidad) >= minimo
 
-  const recientes = movimientos.data?.toSorted((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha) || b.id - a.id)
+  const ultimoCierre = cierres.data?.[0]
+  // Of the ones from before the time was saved only the month is known: better to show too much than to hide some
+  const inicio = ultimoCierre && new Date(ultimoCierre.cerrado ?? `${ultimoCierre.periodo}T00:00`)
+  const inicioEnCampos = desdeCierre && inicio
+    ? { desde: inicio.toLocaleDateString('sv-SE'), horaDesde: inicio.toLocaleTimeString('sv-SE', { timeStyle: 'short' }) }
+    : undefined
+
+  function ver(cierre: boolean) {
+    setDesdeCierre(cierre)
+    setFiltro(SIN_FILTRO)
+  }
+
+  function aplicar(nuevo: Filtro) {
+    const mismoInicio = !!inicioEnCampos && nuevo.desde === inicioEnCampos.desde && nuevo.horaDesde === inicioEnCampos.horaDesde
+    setDesdeCierre(mismoInicio)
+    setFiltro(mismoInicio ? { ...nuevo, desde: '', horaDesde: '' } : nuevo)
+    setFiltrar(false)
+  }
+  const cargando = movimientos.isLoading || almacenes.isLoading || articulos.isLoading || cierres.isLoading
+
+  const recientes = movimientos.data
+    ?.filter((movimiento) => (!desdeCierre || !inicio || Date.parse(movimiento.fecha) >= inicio.getTime()) && cumple(filtro, movimiento))
+    .toSorted((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha) || b.id - a.id)
   const nombreAlmacen = (id?: number) =>
     id == null ? '-' : almacenes.data?.find((almacen) => almacen.id === id)?.nombre ?? id
   const nombreArticulo = (id: number) => articulos.data?.find((articulo) => articulo.id === id)?.nombre ?? `Artículo ${id}`
-  const nombreDe = (opciones: Opcion[] | undefined, id: number) => opciones?.find((opcion) => opcion.id === id)?.nombre
+  const usuarios = new Map(movimientos.data?.flatMap((movimiento) => {
+    const usuario = quien(movimiento)
+    return usuario ? [[usuario, movimiento.usuarioNombre ?? usuario] as [string, string]] : []
+  }))
+
+  const chip = (label: string, valor: string | undefined, quitar: Partial<Filtro>) => valor ? [{ label: `${label}: ${valor}`, quitar }] : []
+  const chips = [
+    ...chip('Desde', filtro.desde && `${dia(filtro.desde)} ${filtro.horaDesde}`.trim(), { desde: '', horaDesde: '' }),
+    ...chip('Hasta', filtro.hasta && `${dia(filtro.hasta)} ${filtro.horaHasta}`.trim(), { hasta: '', horaHasta: '' }),
+    ...chip('Tipo', TIPOS[filtro.tipo], { tipo: '' }),
+    ...filtro.articulos.flatMap((id) => chip('Producto', nombreArticulo(id), { articulos: filtro.articulos.filter((otro) => otro !== id) })),
+    ...filtro.almacen.flatMap((id) => chip('Almacén', String(nombreAlmacen(id)), { almacen: [] })),
+    ...filtro.cliente.flatMap((id) => chip('Cliente', nombreDe(clientes.data, id), { cliente: [] })),
+    ...filtro.proveedor.flatMap((id) => chip('Proveedor', nombreDe(proveedores.data, id), { proveedor: [] })),
+    ...chip('Forma de pago', PAGOS[filtro.formaPago], { formaPago: '' }),
+    ...chip('Canal', CANALES[filtro.canal], { canal: '' }),
+    ...chip('Usuario', filtro.usuario && (usuarios.get(filtro.usuario) ?? filtro.usuario), { usuario: '' }),
+  ]
+  const verTodos = !(desdeCierre && inicio) && !chips.length
 
   const precioVenta = (articulo?: Articulo | null) =>
     (pago === 'tarjeta' ? articulo?.precioVentaTarjeta : articulo?.precioVentaEfectivo) ?? undefined
-
-  /** What is left of the article in the chosen warehouse, and its price in a sale */
-  function datosArticulo(articulo: Articulo, cantidad: string) {
-    const almacenId = Number(tipoActual?.origen ? almacen.origen : almacen.destino)
-    const quedan = stock.data?.find((item) => item.articuloId === articulo.id && item.almacenId === almacenId)?.cantidad ?? 0
+  /** Movements are always in pesos */
+  const precioEnPesos = (articulo?: Articulo) => {
     const precio = precioVenta(articulo)
+    return articulo && precio !== undefined ? enPesos(precio, articulo.moneda, config.data?.cotizacionDolar) : undefined
+  }
+
+  // Only what is there can go out. An ajuste can find something that the stock does not have
+  const sale = !!tipoActual?.origen && tipoSeleccionado !== 'ajuste' && !!stock.data
+  const existencias = new Map(stock.data?.map(({ articuloId, almacenId, cantidad }) => [`${articuloId}:${almacenId}`, cantidad]))
+  const hay = (articuloId: number, almacenId: number) => existencias.get(`${articuloId}:${almacenId}`) ?? 0
+  /** Warehouses that have some of all these lines */
+  const almacenesCon = (algunas: Linea[]) => almacenes.data?.map(({ id }) => id)
+    .filter((id) => algunas.every(({ articuloId }) => !articuloId || hay(articuloId, id) > 0)) ?? []
+
+  function almacenesSinStock() {
+    if (!sale) return undefined
+    const con = almacenesCon(lineas)
+    return { ids: almacenes.data?.map(({ id }) => id).filter((id) => !con.includes(id)) ?? [], texto: 'Ningún almacén tiene stock de todos los productos elegidos' }
+  }
+
+  function articulosSinStock(linea: Linea) {
+    if (!sale) return undefined
+    const posibles = almacen.origen ? [Number(almacen.origen)] : almacenesCon(lineas.filter(({ key }) => key !== linea.key))
     return {
-      falta: !!stock.data && !!almacenId && !!tipoActual?.origen && tipoSeleccionado !== 'ajuste' && Number(cantidad) > quedan,
-      texto: [
-        stock.data && almacenId ? `Quedan ${quedan} en ${nombreAlmacen(almacenId)}` : '',
-        tipoSeleccionado !== 'venta' ? '' : precio === undefined ? 'Sin precio de venta cargado' : `${pesos(precio)} cada uno`,
-      ].filter(Boolean).join(' · '),
+      ids: articulos.data?.map(({ id }) => id).filter((id) => !posibles.some((almacenId) => hay(id, almacenId) > 0)) ?? [],
+      texto: almacen.origen ? `No hay stock en ${nombreAlmacen(Number(almacen.origen))}` : 'No hay stock',
     }
   }
+
+  /** What is left of the article in the chosen warehouse, how many can go out, and what they cost in a sale */
+  function datosArticulo(articulo: Articulo, cantidad: number) {
+    const almacenId = Number(tipoActual?.origen ? almacen.origen : almacen.destino)
+    // Without a warehouse yet, the one that has the most
+    const quedan = almacenId ? hay(articulo.id, almacenId) : Math.max(0, ...almacenes.data?.map(({ id }) => hay(articulo.id, id)) ?? [])
+    const precio = precioVenta(articulo)
+    const enPesos = precioEnPesos(articulo)
+    return {
+      maximo: sale ? quedan : undefined,
+      stock: stock.data && almacenId ? `Quedan ${quedan} en ${nombreAlmacen(almacenId)}` : sale ? `Hasta ${quedan} en un mismo almacén` : '',
+      total: tipoSeleccionado !== 'venta' ? undefined : precio === undefined ? 'Sin precio de venta cargado'
+        : cuenta(precio, cantidad, articulo.moneda)
+          // The sale is saved in pesos
+          + (articulo.moneda === 'dolares' && enPesos !== undefined ? ` (${pesos(enPesos * cantidad)})` : ''),
+    }
+  }
+
+  // Of a sale with several products. In pesos, as it is saved: they can be in different currencies
+  const vendidos = tipoSeleccionado !== 'venta' ? [] : lineas.flatMap(({ articuloId, cantidad }) => {
+    const articulo = articulos.data?.find(({ id }) => id === articuloId)
+    return articulo ? [{ precio: precioEnPesos(articulo), cantidad: Number(cantidad) }] : []
+  })
+  const totalGeneral = vendidos.reduce((suma, { precio = 0, cantidad }) => suma + precio * cantidad, 0)
 
   const create = useMutation({
     mutationFn: (body: { almacenOrigenId?: number; almacenDestinoId?: number; [campo: string]: unknown }) => api<Movimiento>('/api/v1/movimientos', {
@@ -162,7 +265,7 @@ export default function Movimientos() {
       // An entrada with a price changes the prices of the article
       queryClient.invalidateQueries({ queryKey: ['articulos'] })
       cerrar()
-      toast(`Listo, quedó registrado. ${data.advertencia ?? ''}`, data.advertencia ? 'warning' : 'success')
+      toast(`Movimiento registrado. ${data.advertencia ?? ''}`, data.advertencia ? 'warning' : 'success')
     },
   })
 
@@ -181,7 +284,7 @@ export default function Movimientos() {
     setPago('efectivo')
     setCliente(undefined)
     setMoneda('pesos')
-    setCotizacion('')
+    setCotizacion(String(config.data?.cotizacionDolar ?? ''))
     setLineas([{ key: siguienteLinea, cantidad: '1', precio: '' }])
     setSiguienteLinea((actual) => actual + 1)
     setLineasInvalidas([])
@@ -211,13 +314,14 @@ export default function Movimientos() {
       clienteId: tipo === 'venta' ? cliente : undefined,
       cotizacionDolar: enDolares ? Number(cotizacion) : undefined,
       canal,
+      formaPago: tipo === 'venta' ? pago : undefined,
       nroOrden,
       descripcion: form.get('descripcion') || undefined,
       lineas: lineas.map(({ articuloId, proveedorId, cantidad, precio }) => ({
         articuloId,
         proveedorId: tipo === 'entrada' ? proveedorId : undefined,
         cantidad: Number(cantidad),
-        precioUnitario: tipo === 'venta' ? precioVenta(articulos.data?.find(({ id }) => id === articuloId))
+        precioUnitario: tipo === 'venta' ? precioEnPesos(articulos.data?.find(({ id }) => id === articuloId))
           : tipo === 'entrada' && precio !== '' ? Number(precio) : undefined,
       })),
     })
@@ -231,7 +335,7 @@ export default function Movimientos() {
         <Box component="form" ref={form} onSubmit={submit}>
           <DialogTitle>Registrar movimiento</DialogTitle>
           <DialogContent>
-            <Typography id="que-paso" sx={{ fontWeight: 600, mb: 1 }}>1. ¿Qué pasó?</Typography>
+            <Typography id="que-paso" sx={{ fontWeight: 600, mb: 1 }}>1. Tipo de Movimiento</Typography>
             <Box role="group" aria-labelledby="que-paso" sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(3, 1fr)' }, mb: 3 }}>
               {Object.entries(tipos).map(([tipo, { label, ayuda, icon }], indice) => (
                 <ToggleButton
@@ -254,31 +358,29 @@ export default function Movimientos() {
             </Box>
             {tipoActual && (
               <>
-                <Typography sx={{ fontWeight: 600, mb: 2 }}>2. Completá los datos</Typography>
+                <Typography sx={{ fontWeight: 600, mb: 2 }}>2. Complete los datos</Typography>
                 <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, mb: 2 }}>
                   {(['origen', 'destino'] as const).map((campo) => tipoActual[campo] && (
                     <Buscador key={campo} label={tipoActual[campo]} required options={almacenes.data}
                       value={almacen[campo] ? [Number(almacen[campo])] : []}
                       onChange={([id]) => setAlmacen((actual) => ({ ...actual, [campo]: id ? String(id) : '' }))}
+                      ocultas={campo === 'origen' ? almacenesSinStock() : undefined}
                       agregar={agregar('almacen', campo)} />
                   ))}
                   {tipoSeleccionado === 'venta' && (
-                    <TextField label="¿Cómo pagó?" select value={pago} onChange={(event) => setPago(event.target.value)}>
-                      <MenuItem value="efectivo">Efectivo</MenuItem>
-                      <MenuItem value="tarjeta">Tarjeta</MenuItem>
+                    <TextField label="Forma de pago" select value={pago} onChange={(event) => setPago(event.target.value)}>
+                      {Object.entries(PAGOS).map(([valor, nombre]) => <MenuItem key={valor} value={valor}>{nombre}</MenuItem>)}
                     </TextField>
                   )}
                   {tipoSeleccionado === 'entrada' && (
-                    <TextField label="¿En qué moneda pagaste?" select value={moneda} onChange={(event) => setMoneda(event.target.value)}>
+                    <TextField label="Moneda de pago" select value={moneda} onChange={(event) => setMoneda(event.target.value)}>
                       <MenuItem value="pesos">Pesos</MenuItem>
                       <MenuItem value="dolares">Dólares</MenuItem>
                     </TextField>
                   )}
                   {enDolares && (
-                    <TextField label="Cotización del dólar" type="number" required value={cotizacion}
-                      onChange={(event) => setCotizacion(event.target.value)}
-                      helperText="Cuántos pesos por dólar"
-                      slotProps={{ htmlInput: { min: 0.0001, max: 999999, step: 0.0001 } }} />
+                    <CampoNumero label="Cotización del dólar" required value={cotizacion} onChange={setCotizacion}
+                      helperText="Cuántos pesos por dólar" decimales={4} min={0.0001} max={999999} />
                   )}
                 </Box>
                 <Typography variant="body2" sx={{ mb: 1 }}>Productos</Typography>
@@ -286,7 +388,11 @@ export default function Movimientos() {
                   {lineas.map((linea) => {
                     const articulo = articulos.data?.find((item) => item.id === linea.articuloId) ?? null
                     const invalida = lineasInvalidas.includes(linea.key)
-                    const datos = articulo && datosArticulo(articulo, linea.cantidad)
+                    const datos = articulo && datosArticulo(articulo, Number(linea.cantidad))
+                    const maximo = datos?.maximo
+                    // In a sale the total goes first: the stock only shows when it is the limit
+                    const enElLimite = maximo !== undefined && Number(linea.cantidad) >= maximo
+                    const falta = maximo !== undefined && Number(linea.cantidad) > maximo
                     const cambiar = (cambios: Partial<Linea>) =>
                       setLineas((actual) => actual.map((item) => item.key === linea.key ? { ...item, ...cambios } : item))
                     return (
@@ -305,6 +411,7 @@ export default function Movimientos() {
                           sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
                           options={opciones}
                           deshabilitadas={inactivos}
+                          ocultas={articulosSinStock(linea)}
                           value={linea.articuloId ? [linea.articuloId] : []}
                           onChange={([articuloId]) => {
                             // Each article has its own suppliers
@@ -314,26 +421,26 @@ export default function Movimientos() {
                           agregar={agregar('articulo', campoArticulo(linea))}
                           // Only with the keyboard: on a phone it would open the on-screen one over the form
                           autoFocus={porTeclado}
-                          error={(invalida && !linea.articuloId) || datos?.falta}
-                          helperText={invalida && !linea.articuloId ? 'Elegí un artículo de la lista.' : datos?.texto || ' '}
+                          error={(invalida && !linea.articuloId) || falta}
+                          helperText={invalida && !linea.articuloId ? 'Elija un artículo de la lista.' : (!datos?.total || enElLimite) && datos?.stock || ' '}
                         />
-                        <TextField
+                        <CampoNumero
                           label={tipoSeleccionado === 'ajuste' ? 'Contado' : 'Cantidad'}
-                          type="number"
+                          decimales={0}
                           required
                           value={linea.cantidad}
-                          error={invalida && !cantidadValida(linea)}
-                          slotProps={{ htmlInput: { min: minimo } }}
-                          onChange={(event) => cambiar({ cantidad: event.target.value })}
+                          error={falta || (invalida && !cantidadValida(linea))}
+                          min={minimo}
+                          max={maximo}
+                          // Never more than what is left. With none left it stays, in red
+                          onChange={(cantidad) => cambiar({ cantidad: maximo && Number(cantidad) > maximo ? String(maximo) : cantidad })}
                         />
                         {tipoSeleccionado === 'entrada' && (
-                          <TextField
+                          <CampoNumero
                             label={enDolares ? 'Costo c/u (US$)' : 'Costo c/u'}
                             helperText={enDolares && cotizacion && linea.precio ? pesos(Number(linea.precio) * Number(cotizacion)) : undefined}
-                            type="number"
                             value={linea.precio}
-                            slotProps={{ htmlInput: { min: 0, step: '0.01' } }}
-                            onChange={(event) => cambiar({ precio: event.target.value })}
+                            onChange={(precio) => cambiar({ precio })}
                           />
                         )}
                         <IconButton
@@ -344,6 +451,11 @@ export default function Movimientos() {
                         >
                           <DeleteOutlined />
                         </IconButton>
+                        {datos?.total && (
+                          <Typography aria-live="polite" sx={{ gridColumn: '1 / -1', mb: 1.5, fontSize: { xs: '1.125rem', sm: '1.375rem' }, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                            {datos.total}
+                          </Typography>
+                        )}
                         {tipoSeleccionado === 'entrada' && linea.articuloId && (
                           <Proveedor articuloId={linea.articuloId} proveedores={proveedores.data} value={linea.proveedorId}
                             onChange={(proveedorId) => cambiar({ proveedorId })} />
@@ -351,9 +463,19 @@ export default function Movimientos() {
                       </Box>
                     )
                   })}
+                  {vendidos.length > 1 && (
+                    <Box aria-live="polite" sx={{ borderTop: 1, borderColor: 'divider', pt: 1.5 }}>
+                      <Typography sx={{ fontSize: { xs: '1.375rem', sm: '1.625rem' }, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        Total: {pesos(totalGeneral)}
+                      </Typography>
+                      {vendidos.some(({ precio }) => precio === undefined) && (
+                        <Typography variant="body2" color="textSecondary">Sin contar los productos que no tienen precio.</Typography>
+                      )}
+                    </Box>
+                  )}
                   {tipoSeleccionado === 'entrada' && (
                     <Typography variant="body2" color="textSecondary">
-                      El costo actualiza el precio de compra y los de venta, salvo los que pusiste a mano.
+                      El costo actualiza el precio de compra y los de venta, salvo los modificados manualmente.
                     </Typography>
                   )}
                   <Button
@@ -370,10 +492,8 @@ export default function Movimientos() {
                 <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
                   {tipoSeleccionado === 'venta' && (
                     <>
-                      <TextField name="canal" label="¿Dónde se vendió?" select defaultValue={borrador?.textos.canal ?? 'mostrador'}>
-                        <MenuItem value="mostrador">Mostrador</MenuItem>
-                        <MenuItem value="mercado_libre">Mercado Libre</MenuItem>
-                        <MenuItem value="shopify">Shopify</MenuItem>
+                      <TextField name="canal" label="Canal de venta" select defaultValue={borrador?.textos.canal ?? 'mostrador'}>
+                        {Object.entries(CANALES).map(([canal, nombre]) => <MenuItem key={canal} value={canal}>{nombre}</MenuItem>)}
                       </TextField>
                       <Buscador label="Cliente (opcional)" options={clientes.data} value={cliente ? [cliente] : []}
                         onChange={([id]) => setCliente(id)} agregar={agregar('cliente', 'cliente')} />
@@ -387,31 +507,46 @@ export default function Movimientos() {
           </DialogContent>
           <DialogActions>
             <Button onClick={cerrar}>Cancelar</Button>
-            <Button type="submit" variant="contained" loading={create.isPending} disabled={!tipoActual}>
+            <Button type="submit" variant="contained" loading={create.isPending} disabled={!tipoActual || (tipoSeleccionado === 'venta' && !config.data)}>
               Registrar {tipoActual?.label.toLowerCase()}
             </Button>
           </DialogActions>
         </Box>
       </FormDialog>
 
-      <LoadError queries={[movimientos, almacenes, articulos, clientes, proveedores]}>No se pudieron cargar los movimientos.</LoadError>
+      <LoadError queries={[movimientos, almacenes, articulos, clientes, proveedores, stock, config, cierres]}>No se pudieron cargar los movimientos.</LoadError>
+      <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', minHeight: 44, mb: 1 }}>
+        {inicio && (
+          <Button size="small" aria-pressed={desdeCierre} variant={desdeCierre ? 'contained' : 'outlined'} onClick={() => ver(true)}>Desde el último cierre</Button>
+        )}
+        <Button size="small" aria-pressed={verTodos} variant={verTodos ? 'contained' : 'outlined'} onClick={() => ver(false)}>Todos</Button>
+        <Button size="small" variant="outlined" aria-haspopup="dialog" startIcon={<FilterListOutlined />} onClick={() => setFiltrar(true)}>Filtrar</Button>
+        {!cargando && recientes && (
+          <Typography variant="body2" color="textSecondary" aria-live="polite">{recientes.length === 1 ? '1 movimiento' : `${recientes.length} movimientos`}</Typography>
+        )}
+        {chips.map(({ label, quitar }) => <Chip key={label} label={label} onDelete={() => setFiltro({ ...filtro, ...quitar })} />)}
+      </Stack>
+      <FiltroMovimientos open={filtrar} inicial={{ ...filtro, ...inicioEnCampos }} onClose={() => setFiltrar(false)} onAplicar={aplicar}
+        usuarios={usuarios} articulos={opciones} almacenes={almacenes.data} clientes={clientes.data} proveedores={proveedores.data} />
+
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
         <Table>
           <TableHead>
             <TableRow>
               <TableCell>Fecha</TableCell>
-              <TableCell>Qué pasó</TableCell>
+              <TableCell>Tipo</TableCell>
               <TableCell>Productos</TableCell>
               <TableCell>Almacén</TableCell>
               <TableCell>Nota</TableCell>
-              <TableCell>Quién</TableCell>
+              <TableCell>Usuario</TableCell>
+              <TableCell align="right">Acciones</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {movimientos.isLoading || almacenes.isLoading || articulos.isLoading ? <TableSkeleton columns={6} height={24} /> : recientes?.map((movimiento) => (
-              <TableRow key={movimiento.id}>
-                <TableCell data-label="Fecha">{new Date(movimiento.fecha).toLocaleString('es-UY', { dateStyle: 'short', timeStyle: 'short' })}</TableCell>
-                <TableCell data-label="Qué pasó">
+            {cargando ? <TableSkeleton columns={7} height={24} /> : recientes?.map((movimiento) => (
+              <TableRow key={movimiento.id} sx={{ cursor: 'pointer' }} onClick={() => { setElegido(movimiento); setResumenAbierto(true) }}>
+                <TableCell data-label="Fecha">{fechaHora(movimiento.fecha)}</TableCell>
+                <TableCell data-label="Tipo">
                   <Chip size="small" label={tipos[movimiento.tipo]?.label ?? movimiento.tipo} />
                   {movimiento.clienteId != null && (
                     <Typography variant="body2" color="textSecondary">{nombreDe(clientes.data, movimiento.clienteId)}</Typography>
@@ -437,15 +572,85 @@ export default function Movimientos() {
                     : nombreAlmacen(movimiento.almacenOrigenId ?? movimiento.almacenDestinoId)}
                 </TableCell>
                 <TableCell data-label="Nota">{movimiento.descripcion ?? '-'}</TableCell>
-                <TableCell data-label="Quién" title={movimiento.usuarioEmail}>{movimiento.usuarioNombre ?? '-'}</TableCell>
+                <TableCell data-label="Usuario" title={movimiento.usuarioEmail}>{movimiento.usuarioNombre ?? '-'}</TableCell>
+                <TableCell data-label="" align="right">
+                  {/* Its click reaches the row, that opens it */}
+                  <Button startIcon={<VisibilityOutlined />} aria-haspopup="dialog" aria-label={`Ver ${TIPOS[movimiento.tipo] ?? movimiento.tipo} n.º ${movimiento.id}`}>Ver</Button>
+                </TableCell>
               </TableRow>
             ))}
-            {movimientos.data?.length === 0 && (
-              <TableRow><TableCell colSpan={6} align="center">Todavía no hay movimientos.</TableCell></TableRow>
+            {!cargando && recientes?.length === 0 && (
+              <TableRow><TableCell colSpan={7} align="center">{!movimientos.data?.length ? 'Todavía no hay movimientos.' : chips.length ? 'Ningún movimiento coincide con el filtro.' : 'No hay movimientos desde el último cierre.'}</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
       </Paper>
+
+      <Dialog open={resumenAbierto} onClose={() => setResumenAbierto(false)} fullWidth maxWidth="sm" aria-labelledby="titulo-resumen">
+        {elegido && (
+          <Resumen movimiento={elegido} nombreAlmacen={nombreAlmacen} nombreArticulo={nombreArticulo}
+            clientes={clientes.data} proveedores={proveedores.data} />
+        )}
+        <DialogActions><Button onClick={() => setResumenAbierto(false)}>Cerrar</Button></DialogActions>
+      </Dialog>
+    </>
+  )
+}
+
+/** Everything that was saved of a movement, to read. They cannot be edited. */
+function Resumen({ movimiento, nombreAlmacen, nombreArticulo, clientes, proveedores }: {
+  movimiento: Movimiento; nombreAlmacen: (id?: number) => ReactNode; nombreArticulo: (id: number) => string
+  clientes?: Opcion[]; proveedores?: Opcion[]
+}) {
+  const { tipo, almacenOrigenId, almacenDestinoId, clienteId, canal, formaPago, nroOrden, cotizacionDolar, descripcion, usuarioNombre, usuarioEmail, lineas } = movimiento
+  const conPrecio = lineas.filter(({ precioUnitario }) => precioUnitario != null)
+  const total = conPrecio.reduce((suma, { precioUnitario = 0, cantidad }) => suma + precioUnitario * cantidad, 0)
+  return (
+    <>
+      <DialogTitle id="titulo-resumen">{TIPOS[tipo] ?? tipo} n.º {movimiento.id}</DialogTitle>
+      <DialogContent>
+        <Lista>
+          <Dato label="Fecha">{fechaHora(movimiento.fecha)}</Dato>
+          {/* The API also accepts an ajuste with only a destination */}
+          {almacenOrigenId != null && <Dato label={tipos[tipo]?.origen ?? 'Almacén'}>{nombreAlmacen(almacenOrigenId)}</Dato>}
+          {almacenDestinoId != null && <Dato label={tipos[tipo]?.destino ?? tipos[tipo]?.origen ?? 'Almacén'}>{nombreAlmacen(almacenDestinoId)}</Dato>}
+          {clienteId != null && <Dato label="Cliente">{nombreDe(clientes, clienteId) ?? '-'}</Dato>}
+          {formaPago && <Dato label="Forma de pago">{PAGOS[formaPago] ?? formaPago}</Dato>}
+          {canal && <Dato label="Canal de venta">{CANALES[canal] ?? canal}</Dato>}
+          {nroOrden && <Dato label="N.º de orden">{nroOrden}</Dato>}
+          {cotizacionDolar != null && <Dato label="Cotización del dólar">{pesos(cotizacionDolar)}</Dato>}
+          {descripcion && <Dato label="Nota">{descripcion}</Dato>}
+          <Dato label="Registrado por">
+            {usuarioNombre ?? '-'}
+            {usuarioEmail && <Typography component="span" variant="body2" color="textSecondary" sx={{ display: 'block' }}>{usuarioEmail}</Typography>}
+          </Dato>
+        </Lista>
+
+        <Typography variant="h6" component="h3" sx={{ mt: 3, mb: 1 }}>Productos</Typography>
+        <Lista>
+          {lineas.map(({ articuloId, proveedorId, cantidad, precioUnitario, precioDolares }) => (
+            <Dato key={articuloId} label={(
+              <>
+                {nombreArticulo(articuloId)}
+                {proveedorId != null && <Typography component="span" variant="body2" sx={{ display: 'block' }}>{nombreDe(proveedores, proveedorId)}</Typography>}
+              </>
+            )}>
+              {tipo === 'ajuste' ? `Se contaron ${cantidad}`
+                : precioDolares != null ? `${cuenta(precioDolares, cantidad, 'dolares')}${precioUnitario != null ? ` (${pesos(precioUnitario * cantidad)})` : ''}`
+                  : precioUnitario != null ? cuenta(precioUnitario, cantidad, 'pesos')
+                    : cantidad}
+            </Dato>
+          ))}
+        </Lista>
+        {conPrecio.length > 0 && (
+          <Box sx={{ borderTop: 1, borderColor: 'divider', mt: 2, pt: 1.5, textAlign: 'right' }}>
+            <Typography sx={{ fontSize: '1.375rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>Total: {pesos(total)}</Typography>
+            {conPrecio.length < lineas.length && (
+              <Typography variant="body2" color="textSecondary">Sin contar los productos que no tienen precio.</Typography>
+            )}
+          </Box>
+        )}
+      </DialogContent>
     </>
   )
 }

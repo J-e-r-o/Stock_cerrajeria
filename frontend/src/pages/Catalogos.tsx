@@ -7,6 +7,8 @@ import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api'
 import Buscador from '../Buscador'
+import CampoNumero from '../CampoNumero'
+import CampoTelefonos, { Telefonos } from '../CampoTelefonos'
 import FormDialog from '../FormDialog'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
@@ -17,9 +19,9 @@ import ConfirmDialog from '../ConfirmDialog'
 import { usePedido, type Item } from '../useAgregar'
 
 type Almacen = { id:number; codigo:string; nombre:string; descripcion?:string; estado:string }
-type Proveedor = { id:number; nombre:string; contacto?:string; email?:string; plazoEntregaDias:number; estado:string }
+type Proveedor = { id:number; nombre:string; contacto?:string; telefonos:string[]; email?:string; plazoEntregaDias:number; estado:string }
 type Categoria = { id:number; codigo:string; nombre:string; categoriaPadreId?:number; descripcion?:string }
-type Cliente = { id:number; nombre:string; email?:string; estado:string }
+type Cliente = { id:number; nombre:string; email?:string; telefonos:string[]; estado:string }
 
 const tabs = ['Almacenes', 'Proveedores', 'Categorías', 'Clientes']
 const items: Item[] = ['almacen', 'proveedor', 'categoria', 'cliente']
@@ -78,7 +80,7 @@ function AlmacenesCrud() {
   }
   return (
     <CrudShell title="Almacenes" create="Nuevo almacén" onCreate={() => { setEditing(null); abrir() }}>
-      <TableRows item="almacén" query={query} rows={query.data ?? []} columns={[
+      <TableRows item="almacén" plural="almacenes" query={query} rows={query.data ?? []} columns={[
         ['Código',(r:Almacen)=>r.codigo],['Nombre',(r:Almacen)=>r.nombre],['Estado',(r:Almacen)=><EstadoChip estado={r.estado} />],
       ]} onEdit={(r) => {setEditing(r);abrir()}} remove={remove} />
       <FormDialog open={open} onClose={() => cerrar()} fullWidth>
@@ -108,16 +110,17 @@ function ProveedoresCrud() {
   })
   const remove=useMutation({mutationFn:(id:number)=>api<void>(`/api/v1/proveedores/${id}`,{method:'DELETE'}),onSuccess: () => { queryClient.invalidateQueries({queryKey:['proveedores']}); toast('Proveedor eliminado') }})
   function submit(event:FormEvent<HTMLFormElement>) {event.preventDefault();const form=new FormData(event.currentTarget);save.mutate({
-    ...(editing?{id:editing.id}:{}),nombre:String(form.get('nombre')),contacto:String(form.get('contacto')||''),email:String(form.get('email')||''),plazoEntregaDias:Number(form.get('plazoEntregaDias')),estado:String(form.get('estado'))
+    ...(editing?{id:editing.id}:{}),nombre:String(form.get('nombre')),contacto:String(form.get('contacto')||''),telefonos:form.getAll('telefonos').filter(Boolean),email:String(form.get('email')||''),plazoEntregaDias:Number(form.get('plazoEntregaDias')),estado:String(form.get('estado'))
   })}
   return <CrudShell title="Proveedores" create="Nuevo proveedor" onCreate={()=>{setEditing(null);abrir()}}>
-    <TableRows item="proveedor" query={query} rows={query.data??[]} columns={[['Nombre',(r:Proveedor)=>r.nombre],['Email',(r:Proveedor)=>r.email??'-'],['Plazo (días)',(r:Proveedor)=>String(r.plazoEntregaDias)],['Estado',(r:Proveedor)=><EstadoChip estado={r.estado} />]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
+    <TableRows item="proveedor" plural="proveedores" query={query} rows={query.data??[]} columns={[['Nombre',(r:Proveedor)=>r.nombre],['Teléfonos',(r:Proveedor)=><Telefonos numeros={r.telefonos} />],['Email',(r:Proveedor)=>r.email??'-'],['Plazo (días)',(r:Proveedor)=>String(r.plazoEntregaDias)],['Estado',(r:Proveedor)=><EstadoChip estado={r.estado} />]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
     <FormDialog open={open} onClose={()=>cerrar()} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nuevo'} proveedor</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
         <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
-        <TextField name="contacto" label="Contacto" defaultValue={editing?.contacto??''}/>
+        <TextField name="contacto" label="Persona de contacto" defaultValue={editing?.contacto??''}/>
+        <CampoTelefonos defaultValue={editing?.telefonos}/>
         <TextField name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
-        <TextField name="plazoEntregaDias" label="Plazo de entrega (días)" type="number" required slotProps={{htmlInput:{min:1,step:1}}} defaultValue={editing?.plazoEntregaDias??1}/>
+        <CampoNumero name="plazoEntregaDias" label="Plazo de entrega (días)" decimales={0} min={1} required defaultValue={editing?.plazoEntregaDias??1}/>
         <TextField name="estado" label="Estado" select required defaultValue={editing?.estado??'activo'}><MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem></TextField>
       </Stack></DialogContent><DialogActions><Button onClick={()=>cerrar()}>Cancelar</Button><Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button></DialogActions>
     </Box></FormDialog>
@@ -133,7 +136,7 @@ function CategoriasCrud() {
     ...(editing?{id:editing.id}:{}),codigo:String(form.get('codigo')),nombre:String(form.get('nombre')),categoriaPadreId:form.get('categoriaPadreId')?Number(form.get('categoriaPadreId')):null,descripcion:String(form.get('descripcion')||'')
   })}
   return <CrudShell title="Categorías" create="Nueva categoría" onCreate={()=>{setEditing(null);abrir()}}>
-    <TableRows item="categoría" query={query} rows={query.data??[]} columns={[['Código',(r:Categoria)=>r.codigo],['Nombre',(r:Categoria)=>r.nombre]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
+    <TableRows item="categoría" plural="categorías" query={query} rows={query.data??[]} columns={[['Código',(r:Categoria)=>r.codigo],['Nombre',(r:Categoria)=>r.nombre]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
     <FormDialog open={open} onClose={()=>cerrar()} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nueva'} categoría</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
         <TextField name="codigo" label="Código" required defaultValue={editing?.codigo??''}/><TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
@@ -149,12 +152,14 @@ function ClientesCrud() {
   const query=useQuery({queryKey:['clientes'],queryFn:()=>api<Cliente[]>('/api/v1/clientes')})
   const save=useMutation({mutationFn:(body:Record<string,unknown>&{id?:number})=>{const {id,...payload}=body;return api<Cliente>(id?`/api/v1/clientes/${id}`:'/api/v1/clientes',{method:id?'PUT':'POST',body:JSON.stringify(payload)})},onSuccess:({id})=>{qc.invalidateQueries({queryKey:['clientes']});cerrar(id); toast('Cliente guardado')}})
   const remove=useMutation({mutationFn:(id:number)=>api<void>(`/api/v1/clientes/${id}`,{method:'DELETE'}),onSuccess: () => { qc.invalidateQueries({queryKey:['clientes']}); toast('Cliente eliminado') }})
-  function submit(event:FormEvent<HTMLFormElement>) {event.preventDefault();const form=new FormData(event.currentTarget);save.mutate({... (editing?{id:editing.id}:{}),nombre:String(form.get('nombre')),email:String(form.get('email')||''),estado:String(form.get('estado'))})}
+  function submit(event:FormEvent<HTMLFormElement>) {event.preventDefault();const form=new FormData(event.currentTarget);save.mutate({... (editing?{id:editing.id}:{}),nombre:String(form.get('nombre')),telefonos:form.getAll('telefonos').filter(Boolean),email:String(form.get('email')||''),estado:String(form.get('estado'))})}
   return <CrudShell title="Clientes" create="Nuevo cliente" onCreate={()=>{setEditing(null);abrir()}}>
-    <TableRows item="cliente" query={query} rows={query.data??[]} columns={[['Nombre',(r:Cliente)=>r.nombre],['Email',(r:Cliente)=>r.email??'-'],['Estado',(r:Cliente)=><EstadoChip estado={r.estado} />]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
+    <TableRows item="cliente" plural="clientes" query={query} rows={query.data??[]} columns={[['Nombre',(r:Cliente)=>r.nombre],['Teléfonos',(r:Cliente)=><Telefonos numeros={r.telefonos} />],['Email',(r:Cliente)=>r.email??'-'],['Estado',(r:Cliente)=><EstadoChip estado={r.estado} />]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
     <FormDialog open={open} onClose={()=>cerrar()} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nuevo'} cliente</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
-        <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/><TextField name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
+        <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
+        <CampoTelefonos defaultValue={editing?.telefonos}/>
+        <TextField name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
         <TextField name="estado" label="Estado" select required defaultValue={editing?.estado??'activo'}><MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem></TextField>
       </Stack></DialogContent><DialogActions><Button onClick={()=>cerrar()}>Cancelar</Button><Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button></DialogActions>
     </Box></FormDialog>
@@ -178,8 +183,8 @@ function EstadoChip({ estado }: { estado: string }) {
   return <Chip size="small" variant="outlined" color={activo ? 'success' : 'default'} label={activo ? 'Activo' : estado === 'inactivo' ? 'Inactivo' : estado} />
 }
 
-function TableRows<T extends { id: number; nombre: string }>({ item, query, rows, columns, onEdit, remove }: {
-  item: string; query: { isLoading: boolean; isError: boolean; refetch: () => unknown }; rows: T[]; columns: [string, (row: T) => ReactNode][]
+function TableRows<T extends { id: number; nombre: string }>({ item, plural, query, rows, columns, onEdit, remove }: {
+  item: string; plural: string; query: { isLoading: boolean; isError: boolean; refetch: () => unknown }; rows: T[]; columns: [string, (row: T) => ReactNode][]
   onEdit: (row: T) => void; remove: UseMutationResult<void, Error, number>
 }) {
   const [deleting, setDeleting] = useState<T | null>(null)
@@ -202,7 +207,7 @@ function TableRows<T extends { id: number; nombre: string }>({ item, query, rows
               </TableRow>
             ))}
             {!query.isLoading && !rows.length && (
-              <TableRow><TableCell colSpan={columns.length + 1} align="center">Todavía no hay nada cargado. Empezá con el botón de arriba.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={columns.length + 1} align="center">Todavía no hay {plural}. Use el botón de arriba para empezar.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>

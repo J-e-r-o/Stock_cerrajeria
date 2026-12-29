@@ -88,7 +88,7 @@ export default function Personal() {
                   <TableCell data-label="Email">{usuario.email}</TableCell>
                   <TableCell data-label="" align="right">
                     {/* Your own user is changed in Ajustes */}
-                    {usuario.email === getSession()?.email ? 'Tu usuario' : (
+                    {usuario.email === getSession()?.email ? 'Usuario actual' : (
                       <RowActions item="usuario" name={usuario.name} onEdit={() => openForm(usuario)} onDelete={() => setDeleting(usuario)}>
                         {usuario.google && (
                           <Button startIcon={<LinkOff />} aria-label={`Desconectar Google de ${usuario.name}`} onClick={() => setDisconnecting(usuario)}>
@@ -111,7 +111,7 @@ export default function Personal() {
             <Stack spacing={2} sx={{ mt: 1 }}>
               <TextField name="name" label="Nombre" required autoComplete="off" defaultValue={editing?.name ?? ''} />
               <TextField name="email" label="Email" type="email" required autoComplete="off" defaultValue={editing?.email ?? ''} />
-              {!editing && <Typography variant="body2" color="textSecondary">Le va a llegar un correo para activar su cuenta.</Typography>}
+              {!editing && <Typography variant="body2" color="textSecondary">El usuario recibirá un correo para activar su cuenta.</Typography>}
             </Stack>
           </DialogContent>
           <DialogActions>
@@ -127,7 +127,7 @@ export default function Personal() {
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && remove.mutate(deleting)}
       >
-        ¿Eliminar a {deleting?.name}? No va a poder ingresar más.
+        ¿Eliminar a {deleting?.name}? Ya no podrá ingresar al sistema.
       </ConfirmDialog>
       <ConfirmDialog
         open={!!disconnecting}
@@ -137,7 +137,7 @@ export default function Personal() {
         onClose={() => setDisconnecting(null)}
         onConfirm={() => disconnecting && disconnect.mutate(disconnecting)}
       >
-        ¿Desconectar el Google de {disconnecting?.name}? Se cierran sus sesiones y va a entrar con su contraseña. Si no tiene, la crea desde «¿Olvidaste tu contraseña?».
+        ¿Desconectar el Google de {disconnecting?.name}? Se cerrarán sus sesiones y deberá ingresar con su contraseña. Si no tiene, puede crearla desde «¿Olvidó su contraseña?».
       </ConfirmDialog>
     </>
   )

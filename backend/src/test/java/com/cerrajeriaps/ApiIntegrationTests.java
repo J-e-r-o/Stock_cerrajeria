@@ -10,6 +10,7 @@ import com.cerrajeriaps.repository.ImagenRepository;
 import com.cerrajeriaps.repository.StockMensualRepository;
 import com.cerrajeriaps.repository.UserRepository;
 import com.cerrajeriaps.service.CierreMensualService;
+import com.cerrajeriaps.service.PriceFormulaService;
 import com.cerrajeriaps.service.interfaces.GoogleService;
 import jakarta.mail.BodyPart;
 import jakarta.mail.Multipart;
@@ -31,6 +32,7 @@ import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -38,6 +40,8 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.Duration;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -80,6 +84,8 @@ class ApiIntegrationTests {
     private StockMensualRepository stockMensualRepository;
     @Autowired
     private CierreMensualService cierreMensualService;
+    @Autowired
+    private PriceFormulaService formulas;
     @Autowired
     private ScheduledTaskHolder scheduledTasks;
     @Autowired
@@ -203,6 +209,9 @@ class ApiIntegrationTests {
                 .andExpect(status().isOk());
         String cierres = getBody(token, "/api/v1/stock-mensual/cierres");
         assertEquals(2, cierres.split("\"periodo\":\"" + mes, -1).length, cierres);
+        // The list of movements starts from this moment. The current month is the first one
+        String cerrado = cierres.replaceAll("(?s)^\\[\\{.*?\"cerrado\":\"([^\"]+)\".*", "$1");
+        assertTrue(Duration.between(OffsetDateTime.parse(cerrado), OffsetDateTime.now()).abs().toMinutes() < 2, cierres);
     }
 
     @Test
@@ -371,6 +380,43 @@ class ApiIntegrationTests {
                             .contentType(MediaType.APPLICATION_JSON).content(invalido))
                     .andExpect(status().isBadRequest());
         }
+    }
+
+    @Test
+    void onlyASaleKeepsHowItWasPaid() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        Articulo articulo = new Articulo();
+        articulo.setSku("PAGO-" + System.nanoTime());
+        articulo.setNombre("Llave");
+        articulo = articuloRepository.saveAndFlush(articulo);
+        Almacen almacen = new Almacen();
+        almacen.setCodigo("PAGO-" + System.nanoTime());
+        almacen.setNombre("Pagos");
+        almacen = almacenRepository.saveAndFlush(almacen);
+        String body = "{\"tipo\":\"%s\",\"%s\":" + almacen.getId() + "%s,\"lineas\":[{\"articuloId\":" + articulo.getId() + ",\"cantidad\":2}]}";
+        String tarjeta = ",\"formaPago\":\"tarjeta\"";
+        String url = "/api/v1/movimientos";
+
+        postJson(token, url, body.formatted("entrada", "almacenDestinoId", tarjeta), 400);
+        postJson(token, url, body.formatted("entrada", "almacenDestinoId", ""), 201);
+        postJson(token, url, body.formatted("venta", "almacenOrigenId", ",\"formaPago\":\"cheque\""), 400);
+        String venta = postJson(token, url, body.formatted("venta", "almacenOrigenId", tarjeta), 201);
+        assertTrue(venta.contains("\"formaPago\":\"tarjeta\""), venta);
+    }
+
+    @Test
+    void aWrongRequestIsNotAServerError() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        String error = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(error.contains("\"error\":\"La solicitud no es válida\""), error);
+
+        mvc.perform(get("/api/v1/movimientos/abc").header("Authorization", token)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/stock-mensual").header("Authorization", token)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/noexiste").header("Authorization", token)).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/v1/movimientos").header("Authorization", token)).andExpect(status().isMethodNotAllowed());
+        mvc.perform(post("/api/v1/movimientos").header("Authorization", token).contentType(MediaType.TEXT_PLAIN).content("x"))
+                .andExpect(status().isUnsupportedMediaType());
     }
 
     private String getBody(String authorization, String url) throws Exception {
@@ -861,6 +907,92 @@ class ApiIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().is(expectedStatus));
+    }
+
+    @Test
+    void anArticleInDollarsKeepsItsPricesInDollarsAndIsValuedInPesos() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        Almacen almacen = new Almacen();
+        almacen.setCodigo("US-" + System.nanoTime());
+        almacen.setNombre("Importados");
+        almacen = almacenRepository.saveAndFlush(almacen);
+        String proveedor = saveContact(post("/api/v1/proveedores"), token.substring(7), "", 201).replaceAll(".*\"id\":(\\d+).*", "$1");
+        String articulo = "{\"sku\":\"US-%s\",\"nombre\":\"Importado\",\"stockMinimo\":0,\"estado\":\"activo\",\"ultimoPrecioCompra\":10,"
+                .formatted(System.nanoTime()) + "\"moneda\":\"%s\",\"stockInicial\":3,\"almacenInicialId\":" + almacen.getId()
+                + ",\"proveedorIds\":[" + proveedor + "]}";
+        String config = "{\"formulaTarjeta\":\"compra * 3\",\"formulaEfectivo\":\"compra * 2\"%s}";
+        String anteriores = getBody(token, "/api/v1/configuracion/precios");
+        jdbc.update("delete from configuracion where clave = 'precios.cotizacion.dolar'");
+
+        try {
+            putFormulas(token, config.formatted(""), 200);
+            postJson(token, "/api/v1/articulos", articulo.formatted("dolares"), 400);
+            postJson(token, "/api/v1/articulos", articulo.formatted("euros"), 400);
+            formulas.saveCotizacion(new BigDecimal("40.5"));
+            // It comes from the BROU: saving the formulas does not change it
+            putFormulas(token, config.formatted(",\"cotizacionDolar\":99"), 200);
+            String guardada = getBody(token, "/api/v1/configuracion/precios");
+            assertTrue(guardada.contains("\"cotizacionDolar\":40.5"), guardada);
+            assertTrue(guardada.contains("\"cotizacionActualizada\":\"20"), guardada);
+
+            BigDecimal antes = valorStock(token);
+            String creado = postJson(token, "/api/v1/articulos", articulo.formatted("dolares"), 201);
+            assertTrue(creado.contains("\"moneda\":\"dolares\""), creado);
+            Long id = Long.valueOf(creado.replaceAll(".*\"id\":(\\d+).*", "$1"));
+            assertEquals(new BigDecimal("20.00"), articuloRepository.findById(id).orElseThrow().getPrecioVentaEfectivo());
+            // 3 x US$ 10 x 40.5
+            assertEquals(0, new BigDecimal("1215").compareTo(valorStock(token).subtract(antes)));
+
+            String entrada = "{\"tipo\":\"entrada\",\"almacenDestinoId\":" + almacen.getId()
+                    + "%s,\"lineas\":[{\"articuloId\":" + id + ",\"cantidad\":1,\"precioUnitario\":%s}]}";
+            postJson(token, "/api/v1/movimientos", entrada.formatted("", "810"), 201);
+            assertEquals(new BigDecimal("20.00"), articuloRepository.findById(id).orElseThrow().getUltimoPrecioCompra(), "Paid in pesos");
+            postJson(token, "/api/v1/movimientos", entrada.formatted(",\"cotizacionDolar\":45", "30"), 201);
+            Articulo guardado = articuloRepository.findById(id).orElseThrow();
+            assertEquals(new BigDecimal("30.00"), guardado.getUltimoPrecioCompra(), "Paid in dollars");
+            assertEquals(new BigDecimal("60.00"), guardado.getPrecioVentaEfectivo());
+        } finally {
+            putFormulas(token, anteriores, 200);
+        }
+    }
+
+    private BigDecimal valorStock(String token) throws Exception {
+        return new BigDecimal(getBody(token, "/api/v1/dashboard").replaceAll("(?s).*\"valorStock\":([0-9.]+).*", "$1"));
+    }
+
+    private String postJson(String token, String url, String body, int expectedStatus) throws Exception {
+        return mvc.perform(post(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void suppliersAndClientsKeepSeveralPhones() throws Exception {
+        String token = login("api@test.local", "test-password");
+        for (String url : List.of("/api/v1/proveedores", "/api/v1/clientes")) {
+            // Without the field, as datos-prueba.sh sends it
+            String created = saveContact(post(url), token, "", 201);
+            assertTrue(created.contains("\"telefonos\":[]"), created);
+            url += "/" + created.replaceAll(".*\"id\":(\\d+).*", "$1");
+
+            String phones = "\"telefonos\":[\"+59891022933\",\"+5491143215678\"]";
+            saveContact(put(url), token, "," + phones, 200);
+            saveContact(put(url), token, "", 200);
+            saveContact(put(url), token, ",\"telefonos\":[\"091 022 933\"]", 400);
+            String saved = getBody("Bearer " + token, url);
+            assertTrue(saved.contains(phones), saved);
+
+            String empty = saveContact(put(url), token, ",\"telefonos\":[]", 200);
+            assertTrue(empty.contains("\"telefonos\":[]"), empty);
+        }
+    }
+
+    /** plazoEntregaDias is only of the suppliers: the clients ignore it */
+    private String saveContact(MockHttpServletRequestBuilder request, String token, String extra, int expectedStatus) throws Exception {
+        return mvc.perform(request.header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Yale\",\"plazoEntregaDias\":7,\"estado\":\"activo\"" + extra + "}"))
+                .andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString();
     }
 
     private String login(String email, String password) throws Exception {

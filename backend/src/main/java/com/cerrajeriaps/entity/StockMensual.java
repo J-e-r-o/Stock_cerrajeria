@@ -7,6 +7,7 @@ import lombok.Setter;
 import org.hibernate.annotations.Check;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "stock_mensual")
@@ -34,4 +35,7 @@ public class StockMensual {
 
     @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal valor = BigDecimal.ZERO;
+
+    /** When the closing was made. Null in the ones before V11. */
+    private OffsetDateTime cerrado;
 }

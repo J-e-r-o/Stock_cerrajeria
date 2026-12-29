@@ -7,6 +7,7 @@ import com.cerrajeriaps.repository.ArticuloCategoriaRepository;
 import com.cerrajeriaps.repository.MovimientoLineaRepository;
 import com.cerrajeriaps.repository.MovimientoRepository;
 import com.cerrajeriaps.repository.StockRepository;
+import com.cerrajeriaps.service.PriceFormulaService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -28,7 +29,7 @@ class InformeControllerTests {
     void daysAreCutAtMidnightInUruguay() {
         MovimientoRepository movimientos = mock(MovimientoRepository.class);
         InformeController controller = new InformeController(movimientos, mock(MovimientoLineaRepository.class),
-                mock(ArticuloCategoriaRepository.class), mock(StockRepository.class));
+                mock(ArticuloCategoriaRepository.class), mock(StockRepository.class), new PriceFormulaService(null, null));
 
         controller.find(LocalDate.of(2026, 12, 25), LocalDate.of(2026, 12, 25));
 
@@ -67,7 +68,7 @@ class InformeControllerTests {
         StockRepository stock = mock(StockRepository.class);
         when(stock.findAll()).thenReturn(List.of(stock(candado, 4), stock(candado, 6), stock(llave, 1)));
 
-        var informe = new InformeController(movimientos, lineas, categorias, stock)
+        var informe = new InformeController(movimientos, lineas, categorias, stock, new PriceFormulaService(null, null))
                 .find(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
 
         assertEquals(List.of(

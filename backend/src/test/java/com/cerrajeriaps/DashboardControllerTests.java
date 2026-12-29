@@ -6,6 +6,7 @@ import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.entity.Stock;
 import com.cerrajeriaps.repository.ArticuloRepository;
 import com.cerrajeriaps.repository.StockRepository;
+import com.cerrajeriaps.service.PriceFormulaService;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -33,7 +34,7 @@ class DashboardControllerTests {
         when(stock.findAll()).thenReturn(List.of(
                 stock(a, 1), stock(a, 2), stock(b, 20), stock(sinCosto, 7), stock(e, 1), stock(f, 1), stock(inactivo, 1)));
 
-        var panel = new DashboardController(articulos, stock).find();
+        var panel = new DashboardController(articulos, stock, new PriceFormulaService(null, articulos)).find();
 
         // 3 x 10.50 + 20 x 2 + 1 + 1, and the inactive one: it is still in the shop
         assertEquals(new BigDecimal("173.50"), panel.valorStock());

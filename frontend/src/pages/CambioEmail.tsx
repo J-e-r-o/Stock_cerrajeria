@@ -22,20 +22,20 @@ export default function CambioEmail({ cancel = false }: { cancel?: boolean }) {
 
   return (
     <AuthCard title={cancel ? 'Cancelar cambio de email' : 'Confirmar email'} onSubmit={submit}>
-      {!token && <Alert severity="error">El enlace está incompleto. Abrilo de nuevo desde el correo.</Alert>}
+      {!token && <Alert severity="error">El enlace está incompleto. Ábralo de nuevo desde el correo.</Alert>}
       {send.isError && (
         <Alert severity="error">
-          {send.error instanceof ApiError ? send.error.message : 'No se pudo conectar con el servidor. Probá de nuevo.'}
+          {send.error instanceof ApiError ? send.error.message : 'No se pudo conectar con el servidor. Intente de nuevo.'}
         </Alert>
       )}
       {send.isSuccess ? (
         <>
           <Alert severity="success">
-            {cancel ? 'Cambio cancelado. Seguís entrando con tu email de siempre.' : 'Listo. Desde ahora entrás con tu email nuevo.'}
+            {cancel ? 'Cambio cancelado. Su email de ingreso sigue siendo el mismo.' : 'Email confirmado. Desde ahora debe ingresar con el email nuevo.'}
           </Alert>
           {cancel && (
             <>
-              <Typography>Si no fuiste vos, alguien sabe tu contraseña: cambiala ahora.</Typography>
+              <Typography>Si usted no solicitó el cambio, otra persona conoce su contraseña: cámbiela ahora.</Typography>
               <Button component={RouterLink} to="/olvide" variant="contained" size="large" fullWidth>Cambiar contraseña</Button>
             </>
           )}

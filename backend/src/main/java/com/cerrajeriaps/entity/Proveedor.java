@@ -7,6 +7,9 @@ import lombok.Setter;
 import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
 @Table(name = "proveedor")
 @Getter
@@ -23,6 +26,10 @@ public class Proveedor {
     private String nombre;
 
     private String contacto;
+
+    @Column(nullable = false)
+    private List<String> telefonos = new ArrayList<>();
+
     private String email;
 
     @Column(name = "plazo_entrega_dias", nullable = false)

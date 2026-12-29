@@ -21,13 +21,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
-import { rutaArticulo } from '../articulos'
+import { rutaArticulo, usePreciosConfig } from '../articulos'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import Splash from '../Splash'
 import BarsSkeleton from '../BarsSkeleton'
 import TableSkeleton from '../TableSkeleton'
-import { hoy, pesos } from '../format'
+import { fechaHora, hoy, pesos } from '../format'
 import { ajustes, sections } from '../sections'
 import { toast } from '../toast'
 
@@ -108,39 +108,47 @@ function FormulasPrecios() {
   const queryClient = useQueryClient()
   const [tarjeta, setTarjeta] = useState('')
   const [efectivo, setEfectivo] = useState('')
-  const config = useQuery({
-    queryKey: ['precios-config'],
-    queryFn: () => api<{ formulaTarjeta: string; formulaEfectivo: string }>('/api/v1/configuracion/precios'),
-  })
+  const config = usePreciosConfig()
+  const { formulaTarjeta, formulaEfectivo, cotizacionDolar, cotizacionActualizada } = config.data ?? {}
+  // Only when they change: the dollar does it by itself, and would delete what is being typed
   useEffect(() => {
-    if (config.data) {
-      setTarjeta(config.data.formulaTarjeta)
-      setEfectivo(config.data.formulaEfectivo)
-    }
-  }, [config.data])
+    // On screen with a comma, as every number. The API uses a point
+    if (formulaTarjeta) setTarjeta(formulaTarjeta.replaceAll('.', ','))
+    if (formulaEfectivo) setEfectivo(formulaEfectivo.replaceAll('.', ','))
+  }, [formulaTarjeta, formulaEfectivo])
   const save = useMutation({
     mutationFn: () => api<unknown>('/api/v1/configuracion/precios', {
-      method: 'PUT', body: JSON.stringify({ formulaTarjeta: tarjeta, formulaEfectivo: efectivo }),
+      method: 'PUT', body: JSON.stringify({
+        formulaTarjeta: tarjeta.replaceAll(',', '.'),
+        formulaEfectivo: efectivo.replaceAll(',', '.'),
+      }),
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['precios-config'] })
       queryClient.invalidateQueries({ queryKey: ['articulos'] })
-      toast('Fórmulas guardadas y precios actualizados')
+      toast('Cambios guardados y precios actualizados')
     },
   })
 
   if (config.isError) return <LoadError queries={[config]}>No se pudieron cargar las fórmulas.</LoadError>
   return (
     <Paper variant="outlined" component="form" sx={{ mt: 3, p: 2 }} onSubmit={(event: FormEvent) => { event.preventDefault(); save.mutate() }}>
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>Fórmulas de precios de venta</Typography>
+      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>Precios de venta y dólar</Typography>
       <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-        Usá <strong>compra</strong> para el precio de compra, y +, -, *, /. Al guardar se recalculan los precios de venta de todos los artículos, salvo los que pusiste a mano.
+        Use <strong>compra</strong> para el precio de compra, y +, -, *, /. Al guardar se recalculan los precios de venta de todos los artículos, salvo los modificados manualmente.
       </Typography>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
         <TextField fullWidth required label="Precio de venta con tarjeta" value={tarjeta} onChange={(event) => setTarjeta(event.target.value)} />
         <TextField fullWidth required label="Precio de venta con efectivo" value={efectivo} onChange={(event) => setEfectivo(event.target.value)} />
         <Button type="submit" variant="contained" loading={save.isPending} disabled={!config.data} sx={{ flexShrink: 0 }}>Guardar</Button>
       </Stack>
+      {config.data && (
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
+          {cotizacionDolar ? <>Dólar: <strong>{pesos(cotizacionDolar)}</strong>. </> : 'Todavía no se pudo obtener la cotización del dólar. '}
+          Es el precio de venta del <MuiLink href="https://www.brou.com.uy/cotizaciones" target="_blank" rel="noreferrer">BROU</MuiLink>
+          {cotizacionActualizada && ` (${fechaHora(cotizacionActualizada)})`}, se actualiza solo y convierte a pesos los artículos en dólares.
+        </Typography>
+      )}
     </Paper>
   )
 }

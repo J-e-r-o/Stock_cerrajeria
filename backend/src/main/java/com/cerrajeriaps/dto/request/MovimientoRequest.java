@@ -25,6 +25,7 @@ public class MovimientoRequest {
     private Long almacenDestinoId;
     private Long clienteId;
     private String canal;
+    private String formaPago;
     private String nroOrden;
     private String descripcion;
     /** Pesos per dollar. With it, the prices of the lines are in dollars. Only for entradas. */

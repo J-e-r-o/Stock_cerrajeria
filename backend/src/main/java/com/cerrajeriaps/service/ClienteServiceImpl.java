@@ -34,6 +34,7 @@ public class ClienteServiceImpl implements ClienteService {
         Cliente entity = findEntity(id);
         if (request.getNombre() != null) entity.setNombre(request.getNombre());
         if (request.getEmail() != null) entity.setEmail(request.getEmail());
+        if (request.getTelefonos() != null) entity.setTelefonos(request.getTelefonos());
         if (request.getEstado() != null) entity.setEstado(request.getEstado());
         return mapper.toResponse(repository.save(entity));
     }

@@ -96,9 +96,9 @@ export default function Ajustes() {
           <Opcion
             icon={<AlternateEmail />}
             title="Email"
-            chip={pendingEmail && <Chip size="small" variant="outlined" color="warning" label="Falta confirmar" />}
+            chip={pendingEmail && <Chip size="small" variant="outlined" color="warning" label="Pendiente de confirmación" />}
             description={pendingEmail
-              ? `Mandamos un correo a ${pendingEmail}. Hasta que lo confirmes, seguís entrando con ${getSession()?.email}.`
+              ? `Se envió un correo a ${pendingEmail}. Hasta que lo confirme, debe ingresar con ${getSession()?.email}.`
               : getSession()?.email}
             action={pendingEmail
               ? <Button variant="outlined" color="error" loading={cancelEmail.isPending} onClick={() => cancelEmail.mutate()}>Cancelar cambio</Button>
@@ -108,7 +108,7 @@ export default function Ajustes() {
           <Opcion
             icon={<LockOutlined />}
             title="Contraseña"
-            description={sinClave ? 'Puedes crear una para entrar sin Google.' : 'Al cambiarla se cierran tus sesiones en otros dispositivos.'}
+            description={sinClave ? 'Puede crear una para ingresar sin Google.' : 'Al cambiarla se cierran sus sesiones en otros dispositivos.'}
             action={<Button variant="outlined" onClick={() => setOpen('password')}>{sinClave ? 'Crear contraseña' : 'Cambiar contraseña'}</Button>}
           />
           {(clientId || connected) && (
@@ -118,7 +118,7 @@ export default function Ajustes() {
                 icon={<GoogleLogo />}
                 title="Google"
                 chip={connected && <Chip size="small" variant="outlined" color="success" label="Conectado" />}
-                description={sinClave ? 'Entrás con Google. Para desconectarlo, primero creá una contraseña.' : connected ? 'Podés entrar con Google o con tu contraseña.' : 'Conectá tu cuenta para entrar sin escribir la contraseña.'}
+                description={sinClave ? 'Ingresa con Google. Para desconectarlo, primero cree una contraseña.' : connected ? 'Puede ingresar con Google o con su contraseña.' : 'Conecte su cuenta para ingresar sin escribir la contraseña.'}
                 action={
                   <Button variant="outlined" color={connected ? 'error' : 'primary'} disabled={sinClave} onClick={() => setOpen('google')}>
                     {connected ? 'Desconectar Google' : 'Conectar con Google'}
@@ -156,7 +156,7 @@ export default function Ajustes() {
       <FormDialog open={open === 'email'} onClose={() => setOpen(null)} fullWidth maxWidth="xs">
         <EmailForm
           onCancel={() => setOpen(null)}
-          onSaved={() => { setOpen(null); toast('Te mandamos un correo para confirmar el email nuevo') }}
+          onSaved={() => { setOpen(null); toast('Se envió un correo para confirmar el email nuevo') }}
         />
       </FormDialog>
       <FormDialog open={open === 'password'} onClose={() => setOpen(null)} fullWidth maxWidth="xs">
@@ -219,7 +219,7 @@ function ConfirmarConGoogle({ loading, onCredential }: { loading: boolean; onCre
   return (
     <>
       <Typography variant="body2" color="textSecondary">
-        {clientId ? 'Para guardar, confirmá con la cuenta de Google que tenés conectada.' : 'No se pudo conectar con Google. Probá de nuevo en un rato.'}
+        {clientId ? 'Para guardar, confirme con la cuenta de Google que tiene conectada.' : 'No se pudo conectar con Google. Intente de nuevo más tarde.'}
       </Typography>
       {loading ? <Button loading fullWidth>Guardando</Button> : clientId && <GoogleButton clientId={clientId} onCredential={onCredential} />}
     </>
@@ -243,7 +243,7 @@ function EmailForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () =>
       <DialogTitle>Cambiar email</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField name="email" label="Email nuevo" type="email" required autoFocus autoComplete="email" helperText="Te mandamos un correo ahí para confirmarlo." />
+          <TextField name="email" label="Email nuevo" type="email" required autoFocus autoComplete="email" helperText="Se enviará un correo a esa dirección para confirmarlo." />
           {conGoogle
             ? <ConfirmarConGoogle loading={save.isPending} onCredential={enviar} />
             : <ContrasenaActual />}
@@ -321,9 +321,9 @@ function GoogleForm({ clientId, onCancel, onSaved }: {
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Typography variant="body2" color="textSecondary">
-            {connected ? 'Vas a entrar solo con tu contraseña.'
-              : choosing ? 'Elegí la cuenta con la que querés entrar. Tu contraseña va a seguir funcionando.'
-              : 'Cuenta elegida. Confirmá con tu contraseña de este sistema, no la de Google.'}
+            {connected ? 'Podrá ingresar únicamente con su contraseña.'
+              : choosing ? 'Elija la cuenta con la que desea ingresar. Su contraseña seguirá funcionando.'
+              : 'Cuenta elegida. Confirme con su contraseña de este sistema, no la de Google.'}
           </Typography>
           {choosing
             ? <GoogleButton clientId={clientId} onCredential={setCredential} />

@@ -17,9 +17,9 @@ export default function Olvide() {
 
   return (
     <AuthCard title="Recuperar contraseña" onSubmit={submit}>
-      {send.isError && <Alert severity="error">No se pudo enviar el pedido. Probá de nuevo.</Alert>}
+      {send.isError && <Alert severity="error">No se pudo enviar la solicitud. Intente de nuevo.</Alert>}
       {send.isSuccess ? (
-        <Alert severity="success">Si el email tiene un usuario, te va a llegar un correo para cambiar la contraseña.</Alert>
+        <Alert severity="success">Si el email corresponde a un usuario, recibirá un correo para cambiar la contraseña.</Alert>
       ) : (
         <>
           <TextField name="email" type="email" label="Email" autoComplete="username" required autoFocus fullWidth />

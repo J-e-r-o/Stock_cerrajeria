@@ -18,7 +18,7 @@ const etiqueta = ({ sku, nombre }: Opcion) => sku ? `${sku} - ${nombre}` : nombr
  */
 export default function Buscador({
   label, options, value, defaultValue = [], onChange, name, multiple = false, required = false, agregar,
-  deshabilitadas = [], error, helperText, autoFocus, size, sx,
+  deshabilitadas = [], ocultas, error, helperText, autoFocus, size, sx,
 }: {
   label: string
   /** undefined while they load */
@@ -31,6 +31,8 @@ export default function Buscador({
   required?: boolean
   agregar?: { texto: string; ir: (nombre: string) => void }
   deshabilitadas?: number[]
+  /** They exist but cannot be chosen now, and the text says why */
+  ocultas?: { ids: number[]; texto: string }
   error?: boolean
   helperText?: ReactNode
   autoFocus?: boolean
@@ -54,16 +56,17 @@ export default function Buscador({
         getOptionKey={({ id }) => id}
         getOptionDisabled={({ id }) => deshabilitadas.includes(id)}
         isOptionEqualToValue={(opcion, elegida) => opcion.id === elegida.id}
-        noOptionsText="No se encontró ninguno"
+        noOptionsText={ocultas?.ids.length ? ocultas.texto : 'No se encontró ninguno'}
         autoHighlight
         // Every word has to be there, in any order, same rule as the search of Inventario
         filterOptions={(todas, { inputValue }) => {
           const palabras = simple(inputValue).trim().split(/\s+/)
           const parecidas = todas.filter((opcion) => palabras.every((palabra) => simple(etiqueta(opcion)).includes(palabra)))
           // The disabled ones only when nothing else matches: they exist, so it must not offer to add them again
-          const elegibles = parecidas.filter(({ id }) => !deshabilitadas.includes(id))
+          const visibles = parecidas.filter(({ id }) => !ocultas?.ids.includes(id))
+          const elegibles = visibles.filter(({ id }) => !deshabilitadas.includes(id))
           if (elegibles.length) return elegibles
-          return parecidas.length || !agregar || !options ? parecidas : [{ id: AGREGAR, nombre: inputValue.trim() }]
+          return parecidas.length || !agregar || !options ? visibles : [{ id: AGREGAR, nombre: inputValue.trim() }]
         }}
         renderOption={({ key, ...props }, opcion) => (
           <li key={key} {...props}>

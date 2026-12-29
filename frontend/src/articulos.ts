@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 
 export type Articulo = {
@@ -5,7 +6,20 @@ export type Articulo = {
   descripcion?: string; imagenUrl?: string; precioVenta?: number;
   precioVentaTarjeta?: number; precioVentaEfectivo?: number;
   ultimoPrecioCompra?: number; stockMinimo: number; estado: string;
+  /** 'pesos' or 'dolares', of all its prices */
+  moneda: string;
 }
+
+/** Formulas of the sale prices, and pesos per dollar. That one changes by itself, also with the page open */
+export const usePreciosConfig = () => useQuery({
+  queryKey: ['precios-config'],
+  queryFn: () => api<{ formulaTarjeta: string; formulaEfectivo: string; cotizacionDolar?: number; cotizacionActualizada?: string }>('/api/v1/configuracion/precios'),
+  refetchInterval: 10 * 60_000,
+})
+
+/** undefined for a price in dollars without knowing what the dollar costs */
+export const enPesos = (precio: number, moneda: string, cotizacion?: number) =>
+  moneda !== 'dolares' ? precio : cotizacion ? Number((precio * cotizacion).toFixed(2)) : undefined
 
 /** Page of an article. Its code goes in the address, and can have spaces or slashes. */
 export const rutaArticulo = (sku: string) => `/inventario/${encodeURIComponent(sku)}`

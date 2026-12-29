@@ -128,7 +128,7 @@ export default function Reposicion() {
         </Paper>
       </Stack>
 
-      <Typography variant="h5" component="h2" sx={{ mb: 2 }}>Se están terminando</Typography>
+      <Typography variant="h5" component="h2" sx={{ mb: 2 }}>Artículos con poco stock</Typography>
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
         <Table>
           <TableHead>
@@ -168,7 +168,7 @@ export default function Reposicion() {
       </Paper>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1, justifyContent: 'space-between', alignItems: { sm: 'center' }, mt: 4, mb: 2 }}>
-        <Typography variant="h5" component="h2">Qué conviene comprar</Typography>
+        <Typography variant="h5" component="h2">Compras sugeridas</Typography>
         <FormControlLabel
           control={<Switch checked={detalle} onChange={(event) => setDetalle(event.target.checked)} />}
           label="Ver cómo se calcula"
@@ -195,7 +195,7 @@ export default function Reposicion() {
               </TableRow>
             ))}
             {sugerencias.data?.length === 0 && (
-              <TableRow><TableCell colSpan={columnas.length} align="center">Por ahora no hace falta comprar nada, o todavía no hay ventas suficientes para calcularlo.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={columnas.length} align="center">No hay compras sugeridas, o todavía no hay ventas suficientes para calcularlas.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>

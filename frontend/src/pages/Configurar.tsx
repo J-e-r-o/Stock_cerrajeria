@@ -9,7 +9,7 @@ import NewPasswordFields from '../NewPasswordFields'
 import { SETUP_KEY, useSetup } from '../useSetup'
 
 const errorText = (error: Error) =>
-  error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor. Probá de nuevo.'
+  error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor. Intente de nuevo.'
 
 const CODE = 'codigo='
 
@@ -34,14 +34,14 @@ function Create({ code }: { code: string }) {
   }
 
   return (
-    <AuthCard title="Creá el primer usuario" onSubmit={submit}>
+    <AuthCard title="Crear el primer usuario" onSubmit={submit}>
       {send.isError && <Alert severity="error">{errorText(send.error)}</Alert>}
       {!code ? (
-        <Alert severity="info">Para empezar, abrí el enlace que aparece en los logs del backend.</Alert>
+        <Alert severity="info">Para empezar, abra el enlace que aparece en los logs del backend.</Alert>
       ) : send.isSuccess ? (
         <>
-          <Alert severity="success">Te enviamos un correo. Abrí el enlace para confirmar tu email y poder entrar.</Alert>
-          <Button onClick={() => send.reset()} fullWidth>No me llegó o me equivoqué de email</Button>
+          <Alert severity="success">Se envió un correo. Abra el enlace para confirmar su email y poder ingresar.</Alert>
+          <Button onClick={() => send.reset()} fullWidth>Corregir el email o enviar de nuevo</Button>
         </>
       ) : (
         <>
@@ -86,7 +86,7 @@ function Confirm({ token }: { token: string }) {
   return (
     <AuthCard title="Confirmar email" onSubmit={submit}>
       {confirm.isError && <Alert severity="error">{errorText(confirm.error)}</Alert>}
-      <Typography>Al confirmarlo se crea tu usuario y ya podés entrar.</Typography>
+      <Typography>Al confirmarlo se crea su usuario y ya puede ingresar.</Typography>
       <Button type="submit" variant="contained" size="large" loading={confirm.isPending} fullWidth>Confirmar email</Button>
       {confirm.isError && (
         <Link component={RouterLink} to="/configurar" variant="body2" sx={{ textAlign: 'center' }}>Completar los datos de nuevo</Link>

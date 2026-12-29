@@ -26,28 +26,32 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 | Sección | Qué hace |
 |---|---|
-| Panel | Accesos a todas las pantallas, valor del stock, cantidad de artículos, top 5 por stock, alertas de stock mínimo, fórmulas de precios de venta y generar un informe entre dos fechas |
-| Inventario | Precio y stock de cada artículo, resumen de cada uno al tocar su nombre, alta y edición en páginas aparte, búsqueda por palabras, filtro por categoría y almacén, y vínculos con categorías y proveedores. Los artículos no se borran: se pasan a inactivos y dejan de aparecer |
+| Panel | Accesos a todas las pantallas, valor del stock, cantidad de artículos, top 5 por stock, alertas de stock mínimo, fórmulas de precios de venta, cotización del dólar y generar un informe entre dos fechas |
+| Inventario | Precio (en pesos o dólares) y stock de cada artículo, resumen de cada uno al tocar su nombre, alta y edición en páginas aparte, búsqueda por palabras, filtro por categoría y almacén, y vínculos con categorías y proveedores. Los artículos no se borran: se pasan a inactivos y dejan de aparecer |
 | Movimientos | Entrada (con costo opcional, en pesos o dólares, y proveedor), venta (con forma de pago, cliente, canal y n.º de orden), consumo, pérdida, transferencia y ajuste, con varios artículos cada uno |
 | Cierre mensual | Lista de los meses cerrados; cada uno abre su stock por artículo y almacén, con CSV e impresión. Se genera a mano o solo, un día fijo de cada mes |
-| Catálogos | Almacenes, proveedores, categorías y clientes |
+| Catálogos | Almacenes, proveedores y clientes (con varios teléfonos, cada uno con su país) y categorías |
 | Personal | Alta con invitación por correo, edición y baja de usuarios |
 | Informe | Se genera desde el Panel y se abre en su página: ventas y stock por categoría, entradas y salidas entre dos fechas, con CSV e impresión |
 | Ajustes | Cada usuario cambia su nombre, su email y su contraseña, conecta o desconecta su cuenta de Google y elige el tema: sistema (por defecto), claro u oscuro. Se guarda en el dispositivo. Abajo muestra la versión instalada |
 
 ### 1.2 Reglas de stock
 
-- El stock solo cambia registrando un movimiento. Los movimientos no se editan ni se borran.
+- El stock solo cambia registrando un movimiento. Los movimientos no se editan ni se borran. Al tocar uno en la lista se abre su resumen, con todo lo que se guardó. La lista se filtra por fecha y hora, tipo, productos, almacén, cliente, proveedor, forma de pago, canal y usuario, y al entrar muestra los posteriores al último cierre mensual; si ese cierre es anterior a la migración V11 no se sabe a qué hora se hizo, y muestra los de todo ese mes en adelante.
 - El descuento es atómico: si dos ventas piden la última unidad a la vez, solo entra una. Nunca queda negativo.
 - Un movimiento entra completo o no entra.
 - Una orden repetida para el mismo canal avisa, pero no se bloquea.
 - Una entrada con precio actualiza el último precio de compra del artículo y recalcula los de venta con las fórmulas, salvo los puestos a mano (los que no coinciden con la fórmula).
-- Una entrada en dólares pide la cotización y guarda el costo en las dos monedas. El precio de compra del artículo, los de venta e Informes siguen en pesos, con la cotización de esa compra: si después cambia el dólar, no se actualizan.
+- Una entrada en dólares pide la cotización y guarda el costo en las dos monedas. Si el artículo está en pesos, su precio de compra y los de venta quedan en pesos con la cotización de esa compra: si después cambia el dólar, no se actualizan.
+- Un artículo en dólares tiene todos sus precios en dólares. Se pasan a pesos con lo que cuesta comprar un dólar en el BROU (la fila "Dólar", venta): al vender (la venta guarda los pesos de ese momento), en el valor del stock y en el cierre mensual. Sin cotización no se puede crear ninguno.
+- La cotización se lee de la página del BROU al arrancar el backend y cada media hora. No se puede cambiar a mano. El BROU no tiene una API: si no responde, o cambia el diseño de esa página, queda la última y el log lo avisa. El Panel muestra de cuándo es.
+- Una venta, un consumo, una pérdida o una transferencia solo ofrecen los productos con stock en el almacén elegido, los almacenes que tienen los productos elegidos, y hasta la cantidad que queda. Una entrada y un ajuste ofrecen todo.
+- Los números se escriben con coma. Un punto separa miles si le siguen tres cifras (1.500 es mil quinientos); si no, también vale como decimal (99.50).
 - Cambiar una fórmula recalcula los precios de venta de todos los artículos, salvo los puestos a mano. Los que quedaron viejos por cambios de fórmula anteriores a esta versión cuentan como puestos a mano: hay que corregirlos una vez.
 - El proveedor de una entrada tiene que ser uno de los asociados al artículo.
 - Las fotos que ningún artículo usa se borran solas a las 3:30, a partir de los 7 días de subidas.
 - Cada movimiento guarda el nombre y el email de quien lo registró. Quedan aunque después se borre ese usuario; los anteriores a este cambio no los tienen.
-- Cada venta guarda el precio del artículo en ese momento, según se pagó en efectivo o con tarjeta. Informes valoriza las ventas anteriores a este cambio con el precio actual.
+- Cada venta guarda el precio del artículo en ese momento, según se pagó en efectivo o con tarjeta, y la forma de pago (las anteriores a la migración V10 no la tienen). Informes valoriza las ventas anteriores a este cambio con el precio actual.
 
 ### 1.3 Tiempo real
 
@@ -66,12 +70,12 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 - **Contraseñas:** siguen la guía de Estados Unidos ([NIST SP 800-63B, revisión 4](https://pages.nist.gov/800-63-4/sp800-63b/authenticators/)):
   - Al menos 15 caracteres, que es lo que pide cuando no hay un segundo factor. Valen espacios, acentos y emojis. No se exigen mayúsculas, números ni símbolos, ni cambiarla cada tanto: la guía lo prohíbe.
   - No pueden ser de las más usadas (`contrasenas-comunes.txt`), ni el nombre o el email de la persona, ni el nombre del local, aunque se les agreguen números.
-  - Después de 100 intentos fallidos seguidos, esa contraseña deja de servir y hay que elegir otra desde "¿Olvidaste tu contraseña?". También cuentan los de la contraseña actual en Ajustes.
+  - Después de 100 intentos fallidos seguidos, esa contraseña deja de servir y hay que elegir otra desde "¿Olvidó su contraseña?". También cuentan los de la contraseña actual en Ajustes.
   - Se guardan con Argon2id. Las que ya existían siguen sirviendo, y `ADMIN_PASSWORD` (solo en `dev`) no se revisa.
 - nginx acepta 30 envíos por minuto por IP en `/api/v1/auth/`, con hasta 10 seguidos, y agrega cabeceras de seguridad, entre ellas CSP. Todo el local sale por la misma IP. Si se suma otro servicio externo a la página, hay que agregarlo a la CSP.
 - Al cambiar la contraseña o el email se cierran las demás sesiones de ese usuario. En Ajustes, los dos cambios piden la contraseña actual, o confirmar con Google a quien no tiene contraseña.
 - **Google:** se puede conectar cualquier cuenta, aunque el email sea otro, pero cada una sirve para un solo usuario. Para conectar o desconectar se pide la contraseña. Con una cuenta sin conectar no se puede entrar.
-- **Usuarios sin contraseña:** quien acepta la invitación con Google no tiene una. Puede crearla en Ajustes, y hasta entonces no puede desconectar Google. Si pierde esa cuenta, o se la desconectan desde Personal, entra con "¿Olvidaste tu contraseña?". El primer usuario siempre se crea con contraseña.
+- **Usuarios sin contraseña:** quien acepta la invitación con Google no tiene una. Puede crearla en Ajustes, y hasta entonces no puede desconectar Google. Si pierde esa cuenta, o se la desconectan desde Personal, entra con "¿Olvidó su contraseña?". El primer usuario siempre se crea con contraseña.
 - Desde Personal se puede desconectar el Google de otro usuario. Conectar o desconectar cierra las demás sesiones de ese usuario.
 - La sesión dura 10 horas (`JWT_EXPIRATION_TIME`) y se guarda en `localStorage`. No hay refresh token.
 
@@ -123,9 +127,9 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 3.4 Repo y tests
 
-- **Versión.** El backend (`pom.xml`) y el frontend (`package.json`) dicen `0.9.0`, previa a la primera entrega. El número se ve en Ajustes y sale de `package.json`. Al entregar, pasarlos a `1.0.0` y marcar el commit con el tag `v1.0.0`.
-- Hay 71 tests del backend (`./mvnw test`): movimientos, concurrencia de stock, tiempo real, Panel, Informes, fórmulas, fotos, seguridad, usuarios y correos. Del cierre mensual solo se prueba la lista, el cierre programado y que no se cierre otro mes.
-- Hay 8 tests del frontend (`npm test`): el cálculo de las fórmulas, registrar una entrada y una venta, Panel e Informe. El resto de las pantallas no tiene.
+- **Versión.** El backend (`pom.xml`) y el frontend (`package.json`) dicen `0.9.1`, previa a la primera entrega. El número se ve en Ajustes y sale de `package.json`. Al entregar, pasarlos a `1.0.0` y marcar el commit con el tag `v1.0.0`.
+- Hay 77 tests del backend (`./mvnw test`): movimientos, concurrencia de stock, tiempo real, Panel, Informes, fórmulas, fotos, seguridad, usuarios y correos. Del cierre mensual solo se prueba la lista, el cierre programado y que no se cierre otro mes.
+- Hay 27 tests del frontend (`npm test`): el cálculo de las fórmulas, los números con coma, los teléfonos, registrar una entrada y una venta, el stock que ofrece cada movimiento, los precios de un artículo, los contactos de un proveedor, Panel e Informe. El resto de las pantallas no tiene.
 - Los tests necesitan PostgreSQL en `localhost:5432` con una base `stock_test`, que se borra en cada corrida, y algunos usan la base del `.env`. Testcontainers está en el `pom.xml` pero no se usa; serviría para que corran solos, también en CI.
 - Panel e Informes tienen la lógica en el controlador; el resto del backend usa servicios.
 
@@ -234,7 +238,7 @@ El código ya tomó una posición en varias; falta confirmar que sea la correcta
 | ¿El cierre de mes es automático? | Si se programa un día desde Cierre mensual. Si no, lo genera alguien ahí mismo |
 | ¿Dónde se guardan las imágenes (`imagen_url`)? | En la base (tabla `imagen`), o es un enlace externo |
 | ¿Quién genera el PDF/CSV? | El navegador |
-| ¿En qué moneda están los precios? | En pesos uruguayos (UYU). Las compras en dólares guardan además el costo en dólares y la cotización |
+| ¿En qué moneda están los precios? | En pesos uruguayos (UYU), salvo los artículos marcados en dólares. Los movimientos, Informes y cierres están siempre en pesos. Las compras en dólares guardan además el costo en dólares y la cotización |
 
 Sin definir:
 1. ¿Se aprueba el MER del apartado 05 tal como quedó en el código?

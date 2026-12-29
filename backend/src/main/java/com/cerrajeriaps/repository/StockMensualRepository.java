@@ -16,7 +16,7 @@ public interface StockMensualRepository extends JpaRepository<StockMensual, Stoc
     List<StockMensual> findById_AlmacenId(Long almacenId);
 
     @Query("""
-            select new com.cerrajeriaps.dto.response.CierreResponse(s.id.periodo, sum(s.cantidad), sum(s.valor))
+            select new com.cerrajeriaps.dto.response.CierreResponse(s.id.periodo, sum(s.cantidad), sum(s.valor), max(s.cerrado))
             from StockMensual s group by s.id.periodo order by s.id.periodo desc""")
     List<CierreResponse> findCierres();
 }

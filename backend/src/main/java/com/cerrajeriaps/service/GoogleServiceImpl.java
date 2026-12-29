@@ -61,10 +61,10 @@ public class GoogleServiceImpl implements GoogleService {
             return decoder.decode(credential).getSubject();
         } catch (BadJwtException e) {
             log.info("Google token rejected: {}", e.getMessage());
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se pudo verificar la cuenta de Google. Probá de nuevo.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se pudo verificar la cuenta de Google. Intente de nuevo.");
         } catch (JwtException e) {
             log.error("Could not get the keys of Google", e);
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No se pudo consultar a Google. Probá de nuevo en un rato.");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No se pudo consultar a Google. Intente de nuevo más tarde.");
         }
     }
 }

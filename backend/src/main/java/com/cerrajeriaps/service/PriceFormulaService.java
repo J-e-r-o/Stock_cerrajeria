@@ -11,11 +11,15 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.OffsetDateTime;
+import java.util.Optional;
 
 @Service
 public class PriceFormulaService {
     public static final String TARJETA_KEY = "precios.formula.tarjeta";
     public static final String EFECTIVO_KEY = "precios.formula.efectivo";
+    public static final String COTIZACION_KEY = "precios.cotizacion.dolar";
+    public static final String ACTUALIZADA_KEY = "precios.cotizacion.actualizada";
     public static final String TARJETA_DEFAULT = "precioCompra * 1.22 * 1.66 * 1.1";
     public static final String EFECTIVO_DEFAULT = "precioCompra * 1.66";
 
@@ -33,6 +37,34 @@ public class PriceFormulaService {
 
     public String formulaEfectivo() {
         return repository.findById(EFECTIVO_KEY).map(Configuracion::getValor).orElse(EFECTIVO_DEFAULT);
+    }
+
+    /** Pesos per dollar, for the articles in dollars */
+    public Optional<BigDecimal> cotizacionDolar() {
+        return repository.findById(COTIZACION_KEY).map(Configuracion::getValor).map(BigDecimal::new);
+    }
+
+    /** When the BROU last gave it. Empty for one that was typed, from before it came from there. */
+    public Optional<OffsetDateTime> cotizacionActualizada() {
+        return repository.findById(ACTUALIZADA_KEY).map(Configuracion::getValor).map(OffsetDateTime::parse);
+    }
+
+    @Transactional
+    public void saveCotizacion(BigDecimal cotizacionDolar) {
+        saveValue(COTIZACION_KEY, cotizacionDolar.toPlainString());
+        saveValue(ACTUALIZADA_KEY, OffsetDateTime.now().toString());
+    }
+
+    /** An article in dollars needs it: without it, nothing can be valued in pesos. */
+    public BigDecimal requireCotizacionDolar() {
+        return cotizacionDolar().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Todavía no se pudo obtener la cotización del dólar del BROU. Intente de nuevo más tarde."));
+    }
+
+    /** One of the prices of the article, in pesos */
+    public BigDecimal toPesos(Articulo articulo, BigDecimal precio) {
+        if (precio == null || !articulo.enDolares()) return precio;
+        return precio.multiply(requireCotizacionDolar()).setScale(2, RoundingMode.HALF_UP);
     }
 
     /** Saves the formulas and recalculates the sale prices that followed the previous ones. */
@@ -68,7 +100,7 @@ public class PriceFormulaService {
         repository.save(configuracion);
     }
 
-    /** Sets the purchase price. The sale prices follow the formulas, except the ones set by hand. */
+    /** Sets the purchase price, in the currency of the article. The sale prices follow the formulas, except the ones set by hand. */
     public void changePurchasePrice(Articulo articulo, BigDecimal precioCompra) {
         BigDecimal anterior = articulo.getUltimoPrecioCompra();
         String tarjeta = formulaTarjeta();

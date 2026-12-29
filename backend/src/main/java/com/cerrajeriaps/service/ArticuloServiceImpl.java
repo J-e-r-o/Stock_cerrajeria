@@ -76,6 +76,7 @@ public class ArticuloServiceImpl implements ArticuloService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El stock inicial no puede ser negativo");
         }
         Articulo entity = mapper.toEntity(request);
+        if (entity.enDolares()) priceFormulaService.requireCotizacionDolar();
         if (request.getUltimoPrecioCompra() != null) {
             if (request.getPrecioVentaTarjeta() == null) {
                 entity.setPrecioVentaTarjeta(priceFormulaService.evaluate(
@@ -129,6 +130,8 @@ public class ArticuloServiceImpl implements ArticuloService {
         if (request.getDescripcion() != null) entity.setDescripcion(request.getDescripcion());
         if (request.getImagenUrl() != null) entity.setImagenUrl(request.getImagenUrl());
         if (request.getPrecioVenta() != null) entity.setPrecioVenta(request.getPrecioVenta());
+        if (request.getMoneda() != null) entity.setMoneda(request.getMoneda());
+        if (entity.enDolares()) priceFormulaService.requireCotizacionDolar();
         if (request.getUltimoPrecioCompra() != null) entity.setUltimoPrecioCompra(request.getUltimoPrecioCompra());
         if (request.getPrecioVentaTarjeta() != null) entity.setPrecioVentaTarjeta(request.getPrecioVentaTarjeta());
         if (request.getPrecioVentaEfectivo() != null) entity.setPrecioVentaEfectivo(request.getPrecioVentaEfectivo());

@@ -18,12 +18,13 @@ public class PreciosConfigController {
 
     @GetMapping
     public PreciosConfigResponse find() {
-        return new PreciosConfigResponse(formulas.formulaTarjeta(), formulas.formulaEfectivo());
+        return new PreciosConfigResponse(formulas.formulaTarjeta(), formulas.formulaEfectivo(),
+                formulas.cotizacionDolar().orElse(null), formulas.cotizacionActualizada().orElse(null));
     }
 
     @PutMapping
     public ResponseEntity<PreciosConfigResponse> update(@Valid @RequestBody PreciosConfigRequest request) {
         formulas.save(request.getFormulaTarjeta(), request.getFormulaEfectivo());
-        return ResponseEntity.ok(new PreciosConfigResponse(formulas.formulaTarjeta(), formulas.formulaEfectivo()));
+        return ResponseEntity.ok(find());
     }
 }

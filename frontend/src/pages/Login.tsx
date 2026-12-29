@@ -45,9 +45,9 @@ export default function Login() {
 
   return (
     <AuthCard title="Ingresar" onSubmit={handleSubmit}>
-      {search === '?vencida' && !error && <Alert severity="info">Tu sesión venció. Ingresá de nuevo para seguir.</Alert>}
-      {passwordChanged && !error && <Alert severity="success">Contraseña guardada. Ya podés ingresar.</Alert>}
-      {accountCreated && !error && <Alert severity="success">Email confirmado. Ya podés ingresar.</Alert>}
+      {search === '?vencida' && !error && <Alert severity="info">Su sesión venció. Ingrese de nuevo para continuar.</Alert>}
+      {passwordChanged && !error && <Alert severity="success">Contraseña guardada. Ya puede ingresar.</Alert>}
+      {accountCreated && !error && <Alert severity="success">Email confirmado. Ya puede ingresar.</Alert>}
       {error && <Alert severity="error">{error.message}</Alert>}
 
       <TextField
@@ -78,7 +78,7 @@ export default function Login() {
         Ingresar
       </Button>
       <Box sx={{ textAlign: 'center' }}>
-        <Link component={RouterLink} to="/olvide" variant="body2">¿Olvidaste tu contraseña?</Link>
+        <Link component={RouterLink} to="/olvide" variant="body2">¿Olvidó su contraseña?</Link>
         <GoogleOption onCredential={google.mutate} />
       </Box>
     </AuthCard>

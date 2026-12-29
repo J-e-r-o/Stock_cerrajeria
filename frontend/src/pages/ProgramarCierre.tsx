@@ -31,7 +31,7 @@ export default function ProgramarCierre({ open, programado, onClose }: { open: b
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle>¿Qué día se cierra el mes?</DialogTitle>
+      <DialogTitle>Día del cierre mensual</DialogTitle>
       <DialogContent>
         <Button fullWidth {...opcion(ULTIMO)}>El último día del mes</Button>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 0.5, mt: 2 }}>
@@ -42,7 +42,7 @@ export default function ProgramarCierre({ open, programado, onClose }: { open: b
       </DialogContent>
       <DialogActions>
         {programado && (
-          <Button color="error" disabled={guardar.isPending} onClick={() => guardar.mutate(null)} sx={{ mr: 'auto' }}>Dejar de programar</Button>
+          <Button color="error" disabled={guardar.isPending} onClick={() => guardar.mutate(null)} sx={{ mr: 'auto' }}>Cancelar programación</Button>
         )}
         <Button onClick={onClose}>Cancelar</Button>
       </DialogActions>

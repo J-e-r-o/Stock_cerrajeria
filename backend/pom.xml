@@ -16,7 +16,7 @@
 
 	<groupId>com.cerrajeriaps</groupId>
 	<artifactId>cerrajeria</artifactId>
-	<version>0.9.0</version>
+	<version>0.9.1</version>
 	<name>cerrajeria</name>
 	<description>Sistema de Gestión de Stock para Cerrajería</description>
 

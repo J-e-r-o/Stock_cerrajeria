@@ -5,6 +5,7 @@ import lombok.NoArgsConstructor;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
@@ -33,6 +34,8 @@ public class ArticuloRequest {
     private BigDecimal precioVentaEfectivo;
     @PositiveOrZero
     private BigDecimal ultimoPrecioCompra;
+    @Pattern(regexp = "pesos|dolares")
+    private String moneda;
     @NotNull
     @PositiveOrZero
     private Integer stockMinimo;

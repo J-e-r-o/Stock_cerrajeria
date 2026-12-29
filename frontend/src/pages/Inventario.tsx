@@ -9,14 +9,14 @@ import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { rutaArticulo } from '../articulos'
 import Buscador from '../Buscador'
-import { pesos } from '../format'
+import { importe } from '../format'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
 
 type Articulo = {
   id: number; sku: string; nombre: string; stockMinimo: number; estado: string
-  precioVentaEfectivo?: number; precioVentaTarjeta?: number
+  precioVentaEfectivo?: number; precioVentaTarjeta?: number; moneda: string
 }
 export type Stock = { articuloId: number; almacenId: number; cantidad: number }
 type Categoria = { id: number; codigo: string; nombre: string }
@@ -128,8 +128,8 @@ export default function Inventario() {
                   </TableCell>
                   <TableCell data-label="Precio" align="right">
                     <Box>
-                      <Typography>{articulo.precioVentaEfectivo == null ? '-' : pesos(articulo.precioVentaEfectivo)}</Typography>
-                      {articulo.precioVentaTarjeta != null && <Typography variant="body2" color="textSecondary">Tarjeta {pesos(articulo.precioVentaTarjeta)}</Typography>}
+                      <Typography>{articulo.precioVentaEfectivo == null ? '-' : importe(articulo.precioVentaEfectivo, articulo.moneda)}</Typography>
+                      {articulo.precioVentaTarjeta != null && <Typography variant="body2" color="textSecondary">Tarjeta {importe(articulo.precioVentaTarjeta, articulo.moneda)}</Typography>}
                     </Box>
                   </TableCell>
                   <TableCell data-label="Stock" align="right" sx={ultimaEnCelular}>
@@ -146,7 +146,7 @@ export default function Inventario() {
               ))}
               {!cargando && !articulos.isError && !visibles?.length && (
                 <TableRow><TableCell colSpan={4} align="center">
-                  {query ? 'Ningún artículo coincide con la búsqueda.' : 'Todavía no hay artículos. Cargá el primero con "Nuevo artículo".'}
+                  {query ? 'Ningún artículo coincide con la búsqueda.' : 'Todavía no hay artículos. Use "Nuevo artículo" para agregar el primero.'}
                 </TableCell></TableRow>
               )}
             </TableBody>

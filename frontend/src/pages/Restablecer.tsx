@@ -15,7 +15,7 @@ export default function Restablecer() {
   const link = useQuery({
     queryKey: ['enlace', token],
     queryFn: async () => {
-      if (!token) throw new ApiError('El enlace está incompleto. Abrilo de nuevo desde el correo.', 400)
+      if (!token) throw new ApiError('El enlace está incompleto. Ábralo de nuevo desde el correo.', 400)
       return api<{ invitation: boolean }>('/api/v1/auth/check-link', { method: 'POST', body: JSON.stringify({ token }) })
     },
     retry: false,
@@ -51,10 +51,10 @@ export default function Restablecer() {
 
   const error = link.error ?? save.error ?? google.error
   return (
-    <AuthCard title={link.isPending ? 'Un momento…' : link.data?.invitation ? 'Activá tu cuenta' : 'Elegí tu contraseña'} onSubmit={submit}>
+    <AuthCard title={link.isPending ? 'Cargando…' : link.data?.invitation ? 'Activar cuenta' : 'Elegir contraseña'} onSubmit={submit}>
       {error && (
         <Alert severity="error">
-          {error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor. Probá de nuevo.'}
+          {error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor. Intente de nuevo.'}
         </Alert>
       )}
       {link.isPending && <CircularProgress sx={{ alignSelf: 'center' }} />}
@@ -69,7 +69,7 @@ export default function Restablecer() {
       )}
       {error instanceof ApiError && (
         <Button component={RouterLink} to="/olvide" variant={link.isError ? 'contained' : 'text'} size="large" fullWidth>
-          Pedir otro enlace
+          Solicitar otro enlace
         </Button>
       )}
     </AuthCard>

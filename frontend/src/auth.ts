@@ -30,7 +30,7 @@ export async function login(email: string, password: string): Promise<Session> {
   }).catch(() => {
     throw new Error(OFFLINE)
   })
-  if (res.status === 429) throw new Error('Demasiados intentos. Probá de nuevo en 15 minutos.')
+  if (res.status === 429) throw new Error('Demasiados intentos. Intente de nuevo en 15 minutos.')
   if (!res.ok) {
     throw new Error(res.status < 500 ? 'Email o contraseña incorrectos' : OFFLINE)
   }

@@ -126,7 +126,8 @@ export default function Layout() {
       >
         {menu}
       </Drawer>
-      <Box component="main" sx={{ flex: 1, minWidth: 0, p: { xs: 2, md: 4 } }}>
+      {/* Always leaves the place of the scrollbar: if not, everything would change its width when it comes and goes */}
+      <Box component="main" sx={{ flex: 'none', width: 'calc(100vw - var(--ancho-barra, 0px))', p: { xs: 2, md: 4 }, '@media print': { width: '100%' } }}>
         <Toolbar sx={{ displayPrint: 'none' }} />
         <Box key={pathname} sx={{ animation: 'aparecer 160ms ease-out' }}>
           <Outlet context={setSession} />

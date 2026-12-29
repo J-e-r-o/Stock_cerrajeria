@@ -79,7 +79,8 @@ export const theme = createTheme({
   },
   shape: { borderRadius: 4 },
   typography: {
-    fontFamily: '"Figtree Variable", sans-serif',
+    // The first one only has flags (banderas.css)
+    fontFamily: '"Twemoji Country Flags", "Figtree Variable", sans-serif',
     fontWeightRegular: 400,
     h1: heading,
     h2: heading,
@@ -101,10 +102,10 @@ export const theme = createTheme({
         ':root[data-barra]': { '--barra-pagina': 'var(--barra)' },
         [`${BLOQUEADA}:root`]: { '--barra-pagina': 'transparent' },
         html: { transition: `--barra-pagina ${BARRA_MS}ms ease-out` },
-        // The lock removes the bar and adds a padding of its width: both wait for the fade
-        [`${BLOQUEADA} > body, ${BLOQUEADA} .mui-fixed`]: {
-          transition: `overflow 0s ${BARRA_MS}ms allow-discrete, padding-right 0s ${BARRA_MS}ms`,
-        },
+        // The lock removes the bar: it waits for the fade
+        [`${BLOQUEADA} > body`]: { transition: `overflow 0s ${BARRA_MS}ms allow-discrete` },
+        // Over the bar too, or a dialog would move when it goes
+        '.MuiModal-root': { width: '100vw' },
         '*::-webkit-scrollbar': { width: 12, height: 12 },
         '*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner': { background: 'transparent' },
         // The transparent border leaves a thin bar that is still easy to grab

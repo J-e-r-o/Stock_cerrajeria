@@ -91,7 +91,7 @@ public class AuthServiceImpl implements AuthService {
 
         if (!canTryLogin(request.getEmail())) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Demasiados intentos. Probá de nuevo en " + LOGIN_WINDOW.toMinutes() + " minutos.");
+                    "Demasiados intentos. Intente de nuevo en " + LOGIN_WINDOW.toMinutes() + " minutos.");
         }
 
         User user = userRepository.findByEmail(request.getEmail()).orElse(null);
@@ -105,7 +105,7 @@ public class AuthServiceImpl implements AuthService {
             }
             // The same when it is blocked: another message would reveal that the email has an account
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Email o contraseña incorrectos. Si no podés entrar, elegí otra desde «¿Olvidaste tu contraseña?»");
+                    "Email o contraseña incorrectos. Si no puede ingresar, elija otra desde «¿Olvidó su contraseña?»");
         }
         userRepository.clearFailedPasswords(user.getId());
         loginAttempts.remove(request.getEmail());
@@ -117,7 +117,7 @@ public class AuthServiceImpl implements AuthService {
     public LoginResponse loginWithGoogle(String credential) {
         return openSession(userRepository.findByGoogleId(googleService.accountId(credential))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Esa cuenta de Google no está conectada. Ingresá con tu contraseña y conectala desde Ajustes.")));
+                        "Esa cuenta de Google no está conectada. Ingrese con su contraseña y conéctela desde Ajustes.")));
     }
 
     private LoginResponse openSession(User user) {
@@ -219,11 +219,11 @@ public class AuthServiceImpl implements AuthService {
         try {
             return userRepository.findByEmail(jwtService.extractUsername(token))
                     .filter(user -> jwtService.matchesPasswordLink(token, user.getPassword()))
-                    .orElseThrow(() -> invalidLink("Este enlace ya se usó. Pedí uno nuevo."));
+                    .orElseThrow(() -> invalidLink("Este enlace ya se usó. Solicite uno nuevo."));
         } catch (ExpiredJwtException e) {
-            throw invalidLink("El plazo de este enlace ya venció. Pedí uno nuevo.");
+            throw invalidLink("El plazo de este enlace ya venció. Solicite uno nuevo.");
         } catch (JwtException | IllegalArgumentException e) {
-            throw invalidLink("El enlace no es válido. Pedí uno nuevo.");
+            throw invalidLink("El enlace no es válido. Solicite uno nuevo.");
         }
     }
 
@@ -246,12 +246,12 @@ public class AuthServiceImpl implements AuthService {
     public synchronized void requestSetup(SetupRequest request) {
         checkNeedsSetup();
         if (!setupCode.equals(request.getCode().strip())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Este enlace ya no sirve. Abrí el último que aparece en los logs del backend.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Este enlace ya no sirve. Abra el último que aparece en los logs del backend.");
         }
         Instant now = Instant.now();
         if (pendingSetup != null && pendingSetup.sentAt().plus(RESET_COOLDOWN).isAfter(now)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Ya se envió un correo. Esperá un minuto para pedir otro.");
+                    "Ya se envió un correo. Espere un minuto para solicitar otro.");
         }
         NewPassword.Validator.rejectPersonal(request.getPassword(), request.getName(), request.getEmail());
         User user = User.builder().name(request.getName()).email(request.getEmail())
@@ -267,7 +267,7 @@ public class AuthServiceImpl implements AuthService {
         checkNeedsSetup();
         if (pendingSetup == null || !pendingSetup.token().equals(token)
                 || pendingSetup.sentAt().plus(SETUP_VALIDITY).isBefore(Instant.now())) {
-            throw invalidLink("Este enlace ya no sirve. Completá los datos de nuevo.");
+            throw invalidLink("Este enlace ya no sirve. Complete los datos de nuevo.");
         }
         userRepository.save(pendingSetup.user());
         pendingSetup = null;
@@ -275,7 +275,7 @@ public class AuthServiceImpl implements AuthService {
 
     private void checkNeedsSetup() {
         if (!needsSetup()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "El sistema ya tiene usuarios. Ingresá con el tuyo.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El sistema ya tiene usuarios. Ingrese con el suyo.");
         }
     }
 

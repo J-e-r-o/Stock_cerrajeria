@@ -17,6 +17,7 @@ public class MovimientoResponse {
     private Long almacenDestinoId;
     private Long clienteId;
     private String canal;
+    private String formaPago;
     private String nroOrden;
     private String descripcion;
     private BigDecimal cotizacionDolar;

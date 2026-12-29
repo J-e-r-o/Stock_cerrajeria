@@ -6,6 +6,7 @@ import com.cerrajeriaps.entity.Articulo;
 import com.cerrajeriaps.entity.Stock;
 import com.cerrajeriaps.repository.ArticuloRepository;
 import com.cerrajeriaps.repository.StockRepository;
+import com.cerrajeriaps.service.PriceFormulaService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,10 +23,13 @@ import java.util.Map;
 public class DashboardController {
     private final ArticuloRepository articuloRepository;
     private final StockRepository stockRepository;
+    private final PriceFormulaService formulas;
 
-    public DashboardController(ArticuloRepository articuloRepository, StockRepository stockRepository) {
+    public DashboardController(ArticuloRepository articuloRepository, StockRepository stockRepository,
+                               PriceFormulaService formulas) {
         this.articuloRepository = articuloRepository;
         this.stockRepository = stockRepository;
+        this.formulas = formulas;
     }
 
     @GetMapping
@@ -43,7 +47,7 @@ public class DashboardController {
         for (Articulo articulo : articulos) {
             if (articulo.getUltimoPrecioCompra() != null) {
                 valorStock = valorStock.add(
-                        articulo.getUltimoPrecioCompra()
+                        formulas.toPesos(articulo, articulo.getUltimoPrecioCompra())
                                 .multiply(BigDecimal.valueOf(stockPorArticulo.getOrDefault(articulo.getId(), 0))));
             }
         }

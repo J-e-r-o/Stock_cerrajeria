@@ -47,8 +47,8 @@ public @interface NewPassword {
             String lower = Normalizer.normalize(password, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
             // Also with numbers or symbols around, and a short piece repeated: "password1234567", "abcabcabcabcabc"
             boolean common = COMMON.contains(lower) || COMMON.contains(letters(password)) || lower.matches("(.{1,8})\\1+");
-            String error = lower.codePointCount(0, lower.length()) < MIN_LENGTH ? "tiene que tener al menos " + MIN_LENGTH + " caracteres"
-                    : common ? "es muy común y fácil de adivinar. Probá con una frase de varias palabras"
+            String error = lower.codePointCount(0, lower.length()) < MIN_LENGTH ? "debe tener al menos " + MIN_LENGTH + " caracteres"
+                    : common ? "es muy común y fácil de adivinar. Pruebe con una frase de varias palabras"
                     : null;
             if (error == null) {
                 return true;
@@ -67,7 +67,7 @@ public @interface NewPassword {
             if (Stream.concat(Stream.of(name, email, email.split("@")[0]), Stream.of(name.split("\\s+")))
                     .anyMatch(own -> letters.equals(letters(own)))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "La contraseña no puede ser tu nombre ni tu email. Probá con una frase de varias palabras");
+                        "La contraseña no puede ser su nombre ni su email. Pruebe con una frase de varias palabras");
             }
         }
 

@@ -6,6 +6,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
 @Table(name = "cliente")
 @Getter
@@ -22,6 +25,9 @@ public class Cliente {
     private String nombre;
 
     private String email;
+
+    @Column(nullable = false)
+    private List<String> telefonos = new ArrayList<>();
 
     @Column(nullable = false)
     private String estado = "activo";

@@ -29,7 +29,7 @@ import TableSkeleton from '../TableSkeleton'
 import { toast } from '../toast'
 import ProgramarCierre, { type Programacion } from './ProgramarCierre'
 
-type Cierre = { periodo: string; cantidad: number; valor: number }
+export type Cierre = { periodo: string; cantidad: number; valor: number; cerrado?: string }
 
 /** Next date with that day of the month: this month, or the next one if it went by or is already closed */
 function proximoCierre(dia: number, yaCerrado: boolean) {
@@ -72,7 +72,7 @@ export default function InventarioFisico() {
     ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['stock-mensual'] })
-      toast('El cierre quedó guardado')
+      toast('Cierre guardado')
       navigate(`/inventario-fisico/${mesActual}`)
     },
   })
@@ -87,7 +87,7 @@ export default function InventarioFisico() {
           </Stack>
         )}
       />
-      <LoadError queries={[programacion]}>No se pudo saber si hay un cierre programado.</LoadError>
+      <LoadError queries={[programacion]}>No se pudo consultar el cierre programado.</LoadError>
       {/* Always there: appearing later it would push down the row someone is about to touch */}
       {!programacion.isError && !cierres.isError && (programacion.data && cierres.data ? (
         <Alert severity="info" sx={{ mb: 2 }}>
@@ -102,12 +102,12 @@ export default function InventarioFisico() {
         <DialogTitle>¿Generar el cierre?</DialogTitle>
         <DialogContent>
           <Typography sx={{ mb: 1 }}>
-            Se va a guardar el stock de hoy como cierre de {mes(mesActual)}. Conviene hacerlo el último día del mes.
+            Se guardará el stock de hoy como cierre de {mes(mesActual)}. Conviene hacerlo el último día del mes.
           </Typography>
           {yaCerrado && (
             <FormControlLabel
               control={<Checkbox checked={sobrescribir} onChange={(event) => setSobrescribir(event.target.checked)} />}
-              label="Ese mes ya tiene un cierre. Quiero reemplazarlo."
+              label="Este mes ya tiene un cierre. Reemplazarlo."
             />
           )}
         </DialogContent>
@@ -155,7 +155,7 @@ export default function InventarioFisico() {
               ))}
               {cierres.data?.length === 0 && (
                 <TableRow><TableCell colSpan={3} align="center">
-                  Todavía no hay cierres. Guardá el primero con "Generar cierre del mes".
+                  Todavía no hay cierres. Use "Generar cierre del mes" para guardar el primero.
                 </TableCell></TableRow>
               )}
             </TableBody>

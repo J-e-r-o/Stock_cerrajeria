@@ -9,6 +9,7 @@ import com.cerrajeriaps.repository.ArticuloCategoriaRepository;
 import com.cerrajeriaps.repository.MovimientoLineaRepository;
 import com.cerrajeriaps.repository.MovimientoRepository;
 import com.cerrajeriaps.repository.StockRepository;
+import com.cerrajeriaps.service.PriceFormulaService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,15 +34,17 @@ public class InformeController {
     private final MovimientoLineaRepository movimientoLineaRepository;
     private final ArticuloCategoriaRepository articuloCategoriaRepository;
     private final StockRepository stockRepository;
+    private final PriceFormulaService formulas;
 
     public InformeController(MovimientoRepository movimientoRepository,
                              MovimientoLineaRepository movimientoLineaRepository,
                              ArticuloCategoriaRepository articuloCategoriaRepository,
-                             StockRepository stockRepository) {
+                             StockRepository stockRepository, PriceFormulaService formulas) {
         this.movimientoRepository = movimientoRepository;
         this.movimientoLineaRepository = movimientoLineaRepository;
         this.articuloCategoriaRepository = articuloCategoriaRepository;
         this.stockRepository = stockRepository;
+        this.formulas = formulas;
     }
 
     @GetMapping
@@ -144,14 +147,15 @@ public class InformeController {
         if (linea.getPrecioUnitario() != null) return linea.getPrecioUnitario();
         if (linea.getArticulo().getUltimoPrecioCompra() != null
                 && "entrada".equals(linea.getMovimiento().getTipo())) {
-            return linea.getArticulo().getUltimoPrecioCompra();
+            return formulas.toPesos(linea.getArticulo(), linea.getArticulo().getUltimoPrecioCompra());
         }
         return fallbackPrecioOrZero(precioVenta(linea.getArticulo()));
     }
 
     // Sales saved without a price: the cash price of the article, as precioVenta is no longer filled in
     private BigDecimal precioVenta(Articulo articulo) {
-        return articulo.getPrecioVenta() != null ? articulo.getPrecioVenta() : articulo.getPrecioVentaEfectivo();
+        return formulas.toPesos(articulo,
+                articulo.getPrecioVenta() != null ? articulo.getPrecioVenta() : articulo.getPrecioVentaEfectivo());
     }
 
     private BigDecimal fallbackPrecioOrZero(BigDecimal precio) {

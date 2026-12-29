@@ -8,6 +8,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api'
 import AuthLayout from './AuthLayout'
+import './banderas.css'
 import './barraScroll'
 import Layout from './Layout'
 import Login from './pages/Login'
@@ -72,7 +73,7 @@ if (savedMode === 'dark' || (savedMode === 'system' && window.matchMedia('(prefe
 const queryClient = new QueryClient({
   // Every action that fails says so, without each page having to remember it
   mutationCache: new MutationCache({
-    onError: (error) => toast(error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor. Probá de nuevo.', 'error'),
+    onError: (error) => toast(error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor. Intente de nuevo.', 'error'),
   }),
   // Offline it fails right away, instead of waiting in silence and saving later
   defaultOptions: { mutations: { networkMode: 'always' } },

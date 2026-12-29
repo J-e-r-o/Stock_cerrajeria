@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.*;
@@ -34,17 +35,20 @@ public class CierreMensualService {
     private final ArticuloRepository articuloRepository;
     private final AlmacenRepository almacenRepository;
     private final ConfiguracionRepository configuracionRepository;
+    private final PriceFormulaService formulas;
 
     public CierreMensualService(StockMensualRepository stockMensualRepository,
                                 StockRepository stockRepository,
                                 ArticuloRepository articuloRepository,
                                 AlmacenRepository almacenRepository,
-                                ConfiguracionRepository configuracionRepository) {
+                                ConfiguracionRepository configuracionRepository,
+                                PriceFormulaService formulas) {
         this.stockMensualRepository = stockMensualRepository;
         this.stockRepository = stockRepository;
         this.articuloRepository = articuloRepository;
         this.almacenRepository = almacenRepository;
         this.configuracionRepository = configuracionRepository;
+        this.formulas = formulas;
     }
 
     public ProgramacionCierre programacion() {
@@ -90,6 +94,7 @@ public class CierreMensualService {
     @Transactional
     public void cerrar(YearMonth mes) {
         LocalDate periodo = mes.atDay(1);
+        OffsetDateTime ahora = OffsetDateTime.now();
         Map<String, Integer> cantidades = new HashMap<>();
         for (Stock stock : stockRepository.findAll()) {
             cantidades.put(stock.getId().getArticuloId() + ":" + stock.getId().getAlmacenId(),
@@ -108,7 +113,7 @@ public class CierreMensualService {
                 int cantidad = cantidades.getOrDefault(clave, 0);
                 BigDecimal valor = articulo.getUltimoPrecioCompra() == null
                         ? BigDecimal.ZERO
-                        : articulo.getUltimoPrecioCompra().multiply(BigDecimal.valueOf(cantidad));
+                        : formulas.toPesos(articulo, articulo.getUltimoPrecioCompra()).multiply(BigDecimal.valueOf(cantidad));
 
                 StockMensual item = porClave.getOrDefault(clave, new StockMensual());
                 item.setId(new StockMensualId(periodo, articulo.getId(), almacen.getId()));
@@ -116,6 +121,7 @@ public class CierreMensualService {
                 item.setAlmacen(almacen);
                 item.setCantidad(cantidad);
                 item.setValor(valor);
+                item.setCerrado(ahora);
                 snapshots.add(item);
             }
         }
