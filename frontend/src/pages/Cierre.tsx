@@ -39,7 +39,7 @@ export default function Cierre() {
 
   function descargarCsv() {
     const rows = [
-      ['Periodo', 'Código', 'Artículo', 'Almacén', 'Cantidad', 'Valor'],
+      ['Periodo', 'SKU', 'Artículo', 'Almacén', 'Cantidad', 'Valor'],
       ...(cierre.data ?? []).map((item) => [
         item.periodo, item.sku, item.articulo, item.almacen, item.cantidad, item.valor,
       ]),
@@ -89,7 +89,7 @@ export default function Cierre() {
           <Table>
             <TableHead>
               <TableRow>
-                <TableCell>Código</TableCell>
+                <TableCell>SKU</TableCell>
                 <TableCell>Artículo</TableCell>
                 <TableCell>Almacén</TableCell>
                 <TableCell align="right">Cantidad</TableCell>
@@ -99,7 +99,7 @@ export default function Cierre() {
             <TableBody>
               {cierre.isLoading ? <TableSkeleton columns={5} height={23} /> : cierre.data?.map((item) => (
                 <TableRow key={`${item.articuloId}-${item.almacenId}`}>
-                  <TableCell data-label="Código">{item.sku}</TableCell>
+                  <TableCell data-label="SKU">{item.sku}</TableCell>
                   <TableCell data-label="Artículo">{item.articulo}</TableCell>
                   <TableCell data-label="Almacén">{item.almacen}</TableCell>
                   <TableCell data-label="Cantidad" align="right">{item.cantidad}</TableCell>

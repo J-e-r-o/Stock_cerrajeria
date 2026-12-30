@@ -18,9 +18,9 @@ import { toast } from '../toast'
 import ConfirmDialog from '../ConfirmDialog'
 import { usePedido, type Item } from '../useAgregar'
 
-type Almacen = { id:number; codigo:string; nombre:string; descripcion?:string; estado:string }
+type Almacen = { id:number; nombre:string; descripcion?:string; estado:string }
 type Proveedor = { id:number; nombre:string; contacto?:string; telefonos:string[]; email?:string; plazoEntregaDias:number; estado:string }
-type Categoria = { id:number; codigo:string; nombre:string; categoriaPadreId?:number; descripcion?:string }
+type Categoria = { id:number; nombre:string; categoriaPadreId?:number; descripcion?:string }
 type Cliente = { id:number; nombre:string; email?:string; telefonos:string[]; estado:string }
 
 const tabs = ['Almacenes', 'Proveedores', 'Categorías', 'Clientes']
@@ -75,21 +75,20 @@ function AlmacenesCrud() {
   })
   function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form=new FormData(event.currentTarget)
-    save.mutate({ ...(editing ? {id:editing.id}:{}), codigo:String(form.get('codigo')), nombre:String(form.get('nombre')),
+    save.mutate({ ...(editing ? {id:editing.id}:{}), nombre:String(form.get('nombre')),
       descripcion:String(form.get('descripcion')||''), estado:String(form.get('estado')) })
   }
   return (
     <CrudShell title="Almacenes" create="Nuevo almacén" onCreate={() => { setEditing(null); abrir() }}>
       <TableRows item="almacén" plural="almacenes" query={query} rows={query.data ?? []} columns={[
-        ['Código',(r:Almacen)=>r.codigo],['Nombre',(r:Almacen)=>r.nombre],['Estado',(r:Almacen)=><EstadoChip estado={r.estado} />],
+        ['Nombre',(r:Almacen)=>r.nombre],['Estado',(r:Almacen)=><EstadoChip estado={r.estado} />],
       ]} onEdit={(r) => {setEditing(r);abrir()}} remove={remove} />
       <FormDialog open={open} onClose={() => cerrar()} fullWidth>
         <Box component="form" onSubmit={submit}>
           <DialogTitle>{editing ? 'Editar' : 'Nuevo'} almacén</DialogTitle>
           <DialogContent><Stack spacing={2} sx={{mt:1}}>
-            <TextField name="codigo" label="Código" required defaultValue={editing?.codigo ?? ''}/>
             <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre ?? nombre}/>
-            <TextField name="descripcion" label="Descripción" defaultValue={editing?.descripcion ?? ''}/>
+            <TextField name="descripcion" slotProps={{ htmlInput: { maxLength: 255 } }} label="Descripción" defaultValue={editing?.descripcion ?? ''}/>
             <TextField name="estado" label="Estado" select required defaultValue={editing?.estado ?? 'activo'}>
               <MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem>
             </TextField>
@@ -133,15 +132,15 @@ function CategoriasCrud() {
   const save=useMutation({mutationFn:(body:Record<string,unknown>&{id?:number})=>{const {id,...payload}=body;return api<Categoria>(id?`/api/v1/categorias/${id}`:'/api/v1/categorias',{method:id?'PUT':'POST',body:JSON.stringify(payload)})},onSuccess:({id})=>{qc.invalidateQueries({queryKey:['categorias']});cerrar(id); toast('Categoría guardada')}})
   const remove=useMutation({mutationFn:(id:number)=>api<void>(`/api/v1/categorias/${id}`,{method:'DELETE'}),onSuccess: () => { qc.invalidateQueries({queryKey:['categorias']}); toast('Categoría eliminada') }})
   function submit(event:FormEvent<HTMLFormElement>) {event.preventDefault();const form=new FormData(event.currentTarget);save.mutate({
-    ...(editing?{id:editing.id}:{}),codigo:String(form.get('codigo')),nombre:String(form.get('nombre')),categoriaPadreId:form.get('categoriaPadreId')?Number(form.get('categoriaPadreId')):null,descripcion:String(form.get('descripcion')||'')
+    ...(editing?{id:editing.id}:{}),nombre:String(form.get('nombre')),categoriaPadreId:form.get('categoriaPadreId')?Number(form.get('categoriaPadreId')):null,descripcion:String(form.get('descripcion')||'')
   })}
   return <CrudShell title="Categorías" create="Nueva categoría" onCreate={()=>{setEditing(null);abrir()}}>
-    <TableRows item="categoría" plural="categorías" query={query} rows={query.data??[]} columns={[['Código',(r:Categoria)=>r.codigo],['Nombre',(r:Categoria)=>r.nombre]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
+    <TableRows item="categoría" plural="categorías" query={query} rows={query.data??[]} columns={[['Nombre',(r:Categoria)=>r.nombre]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
     <FormDialog open={open} onClose={()=>cerrar()} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nueva'} categoría</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
-        <TextField name="codigo" label="Código" required defaultValue={editing?.codigo??''}/><TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
+        <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
         <Buscador name="categoriaPadreId" label="Categoría padre (opcional)" options={query.data?.filter((c)=>c.id!==editing?.id)} defaultValue={editing?.categoriaPadreId?[editing.categoriaPadreId]:[]}/>
-        <TextField name="descripcion" label="Descripción" defaultValue={editing?.descripcion??''}/>
+        <TextField name="descripcion" slotProps={{ htmlInput: { maxLength: 255 } }} label="Descripción" defaultValue={editing?.descripcion??''}/>
       </Stack></DialogContent><DialogActions><Button onClick={()=>cerrar()}>Cancelar</Button><Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button></DialogActions>
     </Box></FormDialog>
   </CrudShell>

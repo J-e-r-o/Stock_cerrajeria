@@ -66,7 +66,7 @@ No hay pipeline de CI/CD: el despliegue es correr `docker compose` en el servido
 | Ruta | Va a |
 |---|---|
 | `/api/` | backend (`127.0.0.1:8080`). En `/api/v1/auth/`, con un límite de envíos por IP |
-| `/ws` | backend, con WebSocket (STOMP): avisa los cambios de stock |
+| `/ws` | backend, con WebSocket (STOMP): avisa los cambios de stock, artículos y precios |
 | todo lo demás | frontend (`127.0.0.1:3000`) |
 
 1. Copiar `nginx/cerrajeria.conf` a `/etc/nginx/conf.d/` y cambiar `server_name` por el dominio.

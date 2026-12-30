@@ -10,11 +10,10 @@ export type Articulo = {
   moneda: string;
 }
 
-/** Formulas of the sale prices, and pesos per dollar. That one changes by itself, also with the page open */
+/** Formulas of the sale prices, and pesos per dollar. useStockUpdates reloads them when they change */
 export const usePreciosConfig = () => useQuery({
   queryKey: ['precios-config'],
   queryFn: () => api<{ formulaTarjeta: string; formulaEfectivo: string; cotizacionDolar?: number; cotizacionActualizada?: string }>('/api/v1/configuracion/precios'),
-  refetchInterval: 10 * 60_000,
 })
 
 /** undefined for a price in dollars without knowing what the dollar costs */

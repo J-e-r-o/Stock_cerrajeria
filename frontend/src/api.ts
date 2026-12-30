@@ -11,7 +11,7 @@ export class ApiError extends Error {
 
 // Names of the fields as the forms show them, for the errors of the API
 const CAMPOS: Record<string, string> = {
-  imagenUrl: 'Imagen', sku: 'Código', codigo: 'Código', nombre: 'Nombre', name: 'Nombre', email: 'Email', marca: 'Marca',
+  imagenUrl: 'Imagen', sku: 'SKU', nombre: 'Nombre', name: 'Nombre', email: 'Email', marca: 'Marca',
   password: 'Contraseña', currentPassword: 'Contraseña actual', stockMinimo: 'Stock mínimo',
   stockInicial: 'Cantidad', cantidad: 'Cantidad', articuloId: 'Artículo', lineas: 'Productos',
   ultimoPrecioCompra: 'Precio de compra', precioCompra: 'Precio de compra', precioUnitario: 'Precio', cotizacionDolar: 'Cotización del dólar',

@@ -66,7 +66,7 @@ export type Movimiento = {
   advertencia?: string
 }
 
-type Almacen = { id: number; codigo: string; nombre: string }
+type Almacen = { id: number; nombre: string }
 type Opcion = { id: number; nombre: string }
 type Articulo = {
   id: number; sku: string; nombre: string; estado: string
@@ -497,10 +497,10 @@ export default function Movimientos() {
                       </TextField>
                       <Buscador label="Cliente (opcional)" options={clientes.data} value={cliente ? [cliente] : []}
                         onChange={([id]) => setCliente(id)} agregar={agregar('cliente', 'cliente')} />
-                      <TextField name="nroOrden" label="N.º de orden (opcional)" defaultValue={borrador?.textos.nroOrden} />
+                      <TextField name="nroOrden" slotProps={{ htmlInput: { maxLength: 255 } }} label="N.º de orden (opcional)" defaultValue={borrador?.textos.nroOrden} />
                     </>
                   )}
-                  <TextField name="descripcion" label="Nota (opcional)" defaultValue={borrador?.textos.descripcion} />
+                  <TextField name="descripcion" slotProps={{ htmlInput: { maxLength: 255 } }} label="Nota (opcional)" defaultValue={borrador?.textos.descripcion} />
                 </Box>
               </>
             )}

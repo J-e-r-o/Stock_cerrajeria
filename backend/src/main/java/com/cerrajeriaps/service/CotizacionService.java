@@ -3,6 +3,7 @@ package com.cerrajeriaps.service;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -25,11 +26,14 @@ public class CotizacionService {
 
     private final String url;
     private final PriceFormulaService formulas;
+    private final SimpMessagingTemplate messaging;
     private final RestTemplate http;
 
-    public CotizacionService(@Value("${app.brou-url}") String url, PriceFormulaService formulas) {
+    public CotizacionService(@Value("${app.brou-url}") String url, PriceFormulaService formulas,
+                             SimpMessagingTemplate messaging) {
         this.url = url;
         this.formulas = formulas;
+        this.messaging = messaging;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofSeconds(5));
@@ -41,6 +45,7 @@ public class CotizacionService {
     public void actualizar() {
         try {
             formulas.saveCotizacion(venta(http.getForObject(url, String.class)));
+            messaging.convertAndSend("/topic/stock", "changed");
         } catch (RuntimeException e) {
             log.warn("Could not get the dollar of the BROU, the last one stays: {}", e.toString());
         }

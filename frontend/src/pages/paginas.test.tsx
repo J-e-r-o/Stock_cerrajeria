@@ -16,7 +16,7 @@ const respuestas: Record<string, unknown> = {
   }, {
     id: 2, fecha: '2026-12-19T15:00:00Z', tipo: 'venta', almacenOrigenId: 1, formaPago: 'tarjeta', lineas: [{ articuloId: 11, cantidad: 1, precioUnitario: 425.25 }],
   }],
-  '/api/v1/almacenes': [{ id: 1, codigo: 'L', nombre: 'Local' }, { id: 2, codigo: 'D', nombre: 'Depósito' }],
+  '/api/v1/almacenes': [{ id: 1, nombre: 'Local' }, { id: 2, nombre: 'Depósito' }],
   '/api/v1/articulos': [{ id: 10, sku: 'C1', nombre: 'Candado', estado: 'activo', precioVentaEfectivo: 166, precioVentaTarjeta: 220, moneda: 'pesos' },
     { id: 11, sku: 'I1', nombre: 'Importado', estado: 'activo', precioVentaEfectivo: 10.5, moneda: 'dolares' },
     { id: 13, sku: 'P1', nombre: 'Pila', estado: 'activo', precioVentaEfectivo: 48, moneda: 'pesos' },
@@ -54,11 +54,13 @@ beforeEach(() => {
 afterEach(cleanup)
 
 function abrir(pagina: ReactNode, ruta = '/') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={queryClient}>
       <RouterProvider router={createMemoryRouter([{ path: '*', element: pagina }], { initialEntries: [ruta] })} />
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 const elegir = async (campo: string | RegExp, opcion: string) => {
@@ -131,6 +133,26 @@ test('el Panel muestra el resumen y guarda las fórmulas', async () => {
   expect(screen.getByText(/40,50/)).toBeTruthy()
   fireEvent.submit(tarjeta.closest('form')!)
   expect(await enviado('/api/v1/configuracion/precios')).toEqual({ formulaTarjeta: 'compra * 3', formulaEfectivo: 'compra * 1.5' })
+})
+
+test('el Panel resalta solo lo que cambia', async () => {
+  const URL = '/api/v1/dashboard'
+  const antes = respuestas[URL] as { alertasStock: object[] }
+  const animado = (texto: string | RegExp) => getComputedStyle(screen.getByText(texto)).animation.includes('resaltar')
+  try {
+    const queryClient = abrir(<Panel />)
+    await screen.findByText(/1\.500,00/)
+    for (const texto of [/1\.500,00/, '12', 'Llave']) expect(animado(texto)).toBe(false)
+
+    respuestas[URL] = { ...antes, valorStock: 1800, alertasStock: [...antes.alertasStock, { id: 13, sku: 'P1', nombre: 'Pila', stock: 3, stockMinimo: 4 }] }
+    // What useStockUpdates does with each notice
+    await queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    await screen.findByText(/1\.800,00/)
+    for (const texto of [/1\.800,00/, 'Pila']) expect(animado(texto)).toBe(true)
+    for (const texto of ['12', 'Llave']) expect(animado(texto)).toBe(false)
+  } finally {
+    respuestas[URL] = antes
+  }
 })
 
 test('el Informe pide las fechas de la dirección', async () => {

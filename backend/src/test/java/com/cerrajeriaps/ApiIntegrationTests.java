@@ -967,6 +967,19 @@ class ApiIntegrationTests {
     }
 
     @Test
+    void warehousesAndCategoriesDoNotNeedACode() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        // Twice: without a code they do not clash
+        for (int i = 0; i < 2; i++) {
+            postJson(token, "/api/v1/almacenes", "{\"nombre\":\"Sin código\",\"estado\":\"activo\"}", 201);
+            postJson(token, "/api/v1/categorias", "{\"nombre\":\"Sin código\"}", 201);
+        }
+        String conCodigo = "{\"codigo\":\"COD-%d\",\"nombre\":\"Con código\"}".formatted(System.nanoTime());
+        postJson(token, "/api/v1/categorias", conCodigo, 201);
+        postJson(token, "/api/v1/categorias", conCodigo, 409);
+    }
+
+    @Test
     void suppliersAndClientsKeepSeveralPhones() throws Exception {
         String token = login("api@test.local", "test-password");
         for (String url : List.of("/api/v1/proveedores", "/api/v1/clientes")) {

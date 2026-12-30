@@ -22,6 +22,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import { rutaArticulo, usePreciosConfig } from '../articulos'
+import Cambio from '../Cambio'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import Splash from '../Splash'
@@ -144,7 +145,7 @@ function FormulasPrecios() {
       </Stack>
       {config.data && (
         <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
-          {cotizacionDolar ? <>Dólar: <strong>{pesos(cotizacionDolar)}</strong>. </> : 'Todavía no se pudo obtener la cotización del dólar. '}
+          {cotizacionDolar ? <>Dólar: <strong><Cambio>{pesos(cotizacionDolar)}</Cambio></strong>. </> : 'Todavía no se pudo obtener la cotización del dólar. '}
           Es el precio de venta del <MuiLink href="https://www.brou.com.uy/cotizaciones" target="_blank" rel="noreferrer">BROU</MuiLink>
           {cotizacionActualizada && ` (${fechaHora(cotizacionActualizada)})`}, se actualiza solo y convierte a pesos los artículos en dólares.
         </Typography>
@@ -160,11 +161,16 @@ function Resumen() {
     queryFn: () => api<Dashboard>('/api/v1/dashboard'),
   })
 
+  const data = dashboard.data
+  // The articles that come in after the first load are highlighted too
+  const [inicial, setInicial] = useState(data)
+  if (!inicial && data) setInicial(data)
+  const nuevo = data !== inicial
+
   if (dashboard.isError) {
     return <LoadError queries={[dashboard]}>No se pudo cargar el panel.</LoadError>
   }
 
-  const data = dashboard.data
   const maxTopStock = Math.max(...(data?.topProductos.map((producto) => producto.stock) ?? []), 1)
 
   return (
@@ -184,8 +190,8 @@ function Resumen() {
               {!data ? <BarsSkeleton /> : data.topProductos.map((producto) => (
                 <Box key={producto.id}>
                   <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                    <Typography variant="body2">{producto.nombre}</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{producto.stock}</Typography>
+                    <Typography variant="body2"><Cambio nuevo={nuevo}>{producto.nombre}</Cambio></Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}><Cambio>{producto.stock}</Cambio></Typography>
                   </Stack>
                   <LinearProgress variant="determinate" value={producto.stock / maxTopStock * 100} sx={{ mt: 0.5 }} />
                 </Box>
@@ -203,7 +209,7 @@ function Resumen() {
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell>Código</TableCell>
+                    <TableCell>SKU</TableCell>
                     <TableCell>Artículo</TableCell>
                     <TableCell align="right">Stock</TableCell>
                     <TableCell align="right">Mínimo</TableCell>
@@ -212,10 +218,10 @@ function Resumen() {
                 <TableBody>
                   {!data ? <TableSkeleton columns={4} /> : data.alertasStock.map((producto) => (
                     <TableRow key={producto.id}>
-                      <TableCell>{producto.sku}</TableCell>
-                      <TableCell><MuiLink component={Link} to={rutaArticulo(producto.sku)} state={{ volver: '/' }}>{producto.nombre}</MuiLink></TableCell>
-                      <TableCell align="right">{producto.stock}</TableCell>
-                      <TableCell align="right">{producto.stockMinimo}</TableCell>
+                      <TableCell><Cambio nuevo={nuevo}>{producto.sku}</Cambio></TableCell>
+                      <TableCell><MuiLink component={Link} to={rutaArticulo(producto.sku)} state={{ volver: '/' }}><Cambio nuevo={nuevo}>{producto.nombre}</Cambio></MuiLink></TableCell>
+                      <TableCell align="right"><Cambio nuevo={nuevo}>{producto.stock}</Cambio></TableCell>
+                      <TableCell align="right"><Cambio nuevo={nuevo}>{producto.stockMinimo}</Cambio></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -232,7 +238,7 @@ function Metric({ title, value, to, alert }: { title: string; value?: string | n
   const content = (
     <CardContent>
       <Typography color="textSecondary" variant="body2">{title}</Typography>
-      <Typography variant="h5" component="p" sx={{ mt: 1, ...(alert && { color: 'error.main' }) }}>{value ?? <Skeleton width="60%" />}</Typography>
+      <Typography variant="h5" component="p" sx={{ mt: 1, ...(alert && { color: 'error.main' }) }}>{value === undefined ? <Skeleton width="60%" /> : <Cambio>{value}</Cambio>}</Typography>
     </CardContent>
   )
   return (

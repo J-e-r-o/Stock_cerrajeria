@@ -3,10 +3,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { API } from './api'
 
-// Everything on screen that depends on the stock
-const KEYS = ['stock', 'movimientos', 'articulos', 'dashboard', 'informes']
+// Everything on screen that depends on the stock, the articles or the dollar
+const KEYS = ['stock', 'movimientos', 'articulos', 'dashboard', 'informes', 'precios-config']
 
-/** Reloads the stock when any device registers a movement. Reconnects by itself. */
+/** Reloads them when any device registers a movement or changes an article or the formulas, and when the dollar changes. Reconnects by itself. */
 export function useStockUpdates(token?: string) {
   const queryClient = useQueryClient()
 

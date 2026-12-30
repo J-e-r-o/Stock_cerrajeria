@@ -167,7 +167,7 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
         <Tarjeta title="Datos">
           <Box sx={dosColumnas}>
             <TextField name="nombre" label="Nombre" required defaultValue={valor('nombre', articulo?.nombre ?? pedido?.nombre)} sx={{ gridColumn: '1 / -1' }} />
-            <TextField name="sku" label="Código" required defaultValue={valor('sku', articulo?.sku)} />
+            <TextField name="sku" label="SKU" required defaultValue={valor('sku', articulo?.sku)} />
             <TextField name="marca" label="Marca (opcional)" defaultValue={valor('marca', articulo?.marca)} />
             <TextField name="moneda" label="Moneda de los precios" select value={moneda} onChange={(event) => setMoneda(event.target.value)}
               error={moneda === 'dolares' && !!formulas.data && !cotizacion}
@@ -207,7 +207,6 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
             <CampoNumero
               name="stockMinimo"
               label="Stock mínimo"
-              helperText="Se avisa al llegar a esta cantidad. Con 0, solo al agotarse."
               decimales={0}
               required
               defaultValue={valor('stockMinimo', articulo?.stockMinimo ?? 0)}
@@ -217,9 +216,9 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
 
         <Tarjeta title="Más datos">
           <Box sx={dosColumnas}>
-            <TextField name="descripcion" label="Descripción (opcional)" multiline defaultValue={valor('descripcion', articulo?.descripcion)} sx={{ gridColumn: '1 / -1' }} />
+            <TextField name="descripcion" slotProps={{ htmlInput: { maxLength: 255 } }} label="Descripción (opcional)" multiline defaultValue={valor('descripcion', articulo?.descripcion)} sx={{ gridColumn: '1 / -1' }} />
             <CampoImagen name="imagenUrl" defaultValue={String(valor('imagenUrl', articulo?.imagenUrl))} />
-            <TextField name="estado" label="Estado" select required defaultValue={valor('estado', articulo?.estado ?? 'activo')} helperText="Inactivo: deja de aparecer en Inventario, Movimientos y Reposición.">
+            <TextField name="estado" label="Estado" select required defaultValue={valor('estado', articulo?.estado ?? 'activo')}>
               <MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem>
             </TextField>
           </Box>

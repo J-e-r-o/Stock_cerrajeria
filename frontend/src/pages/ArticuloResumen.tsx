@@ -65,7 +65,7 @@ export default function ArticuloResumen() {
               {data.imagenUrl && <Miniatura src={data.imagenUrl} alt={`Imagen de ${data.nombre}`} lado={200} />}
               <Box sx={{ flex: 1 }}>
                 <Lista>
-                  <Dato label="Código">{data.sku}</Dato>
+                  <Dato label="SKU">{data.sku}</Dato>
                   {data.marca && <Dato label="Marca">{data.marca}</Dato>}
                   <Dato label="Categorías">{propias.data?.map((item) => nombre(categorias.data, item.categoriaId)).join(', ') || '-'}</Dato>
                   {data.estado === 'inactivo' && <Dato label="Estado"><Chip size="small" label="Inactivo" /></Dato>}

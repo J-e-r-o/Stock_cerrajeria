@@ -26,7 +26,7 @@ public class AlmacenServiceImpl implements AlmacenService {
 
     @Override
     public AlmacenResponse create(AlmacenRequest request) {
-        if (repository.findByCodigo(request.getCodigo()).isPresent()) {
+        if (request.getCodigo() != null && repository.findByCodigo(request.getCodigo()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un almacén con ese código");
         }
         return mapper.toResponse(repository.save(mapper.toEntity(request)));

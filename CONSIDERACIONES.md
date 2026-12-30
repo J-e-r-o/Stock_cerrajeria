@@ -55,7 +55,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 1.3 Tiempo real
 
-- Al registrar un movimiento, el backend avisa por WebSocket (`/ws`, tema `/topic/stock`) y todas las pantallas abiertas recargan stock, movimientos, artículos, Panel e Informes. Los cambios de catálogos no se avisan.
+- Al registrar un movimiento, cambiar un artículo o las fórmulas, o actualizarse el dólar, el backend avisa por WebSocket (`/ws`, tema `/topic/stock`) y todas las pantallas abiertas recargan stock, movimientos, artículos, Panel, precios e Informes. El Panel resalta cada valor que cambia. Los cambios de catálogos no se avisan.
 - El aviso no lleva datos: cada dispositivo los vuelve a pedir a la API con su propia sesión.
 - Conectarse pide un token válido, y los clientes solo escuchan: no pueden mandar avisos.
 - Si se corta la conexión, vuelve sola a los pocos segundos y se pone al día.
@@ -128,8 +128,8 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 ### 3.4 Repo y tests
 
 - **Versión.** El backend (`pom.xml`) y el frontend (`package.json`) dicen `0.9.1`, previa a la primera entrega. El número se ve en Ajustes y sale de `package.json`. Al entregar, pasarlos a `1.0.0` y marcar el commit con el tag `v1.0.0`.
-- Hay 77 tests del backend (`./mvnw test`): movimientos, concurrencia de stock, tiempo real, Panel, Informes, fórmulas, fotos, seguridad, usuarios y correos. Del cierre mensual solo se prueba la lista, el cierre programado y que no se cierre otro mes.
-- Hay 27 tests del frontend (`npm test`): el cálculo de las fórmulas, los números con coma, los teléfonos, registrar una entrada y una venta, el stock que ofrece cada movimiento, los precios de un artículo, los contactos de un proveedor, Panel e Informe. El resto de las pantallas no tiene.
+- Hay 81 tests del backend (`./mvnw test`): movimientos, concurrencia de stock, tiempo real, Panel, Informes, fórmulas, fotos, seguridad, usuarios y correos. Del cierre mensual solo se prueba la lista, el cierre programado y que no se cierre otro mes.
+- Hay 29 tests del frontend (`npm test`): el cálculo de las fórmulas, los números con coma, los teléfonos, registrar una entrada y una venta, el stock que ofrece cada movimiento, los precios de un artículo, los contactos de un proveedor, Panel e Informe. El resto de las pantallas no tiene.
 - Los tests necesitan PostgreSQL en `localhost:5432` con una base `stock_test`, que se borra en cada corrida, y algunos usan la base del `.env`. Testcontainers está en el `pom.xml` pero no se usa; serviría para que corran solos, también en CI.
 - Panel e Informes tienen la lógica en el controlador; el resto del backend usa servicios.
 
@@ -217,7 +217,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 4. ¿Dónde vive el `.env` de producción y quién lo respalda? (contiene las contraseñas de la base y del correo)
 
 ### 6.6 WebSocket
-1. ¿Alcanza con avisar los movimientos, o también los cambios de catálogos?
+1. ¿Alcanza con avisar los movimientos, los artículos y los precios, o también los cambios de catálogos?
 2. ¿Todos los dispositivos ven todo, como ahora, o cada sucursal solo lo de sus almacenes?
 
 ### 6.7 Backups y recuperación

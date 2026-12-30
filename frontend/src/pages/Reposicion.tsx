@@ -2,12 +2,10 @@ import {
   Box,
   Button,
   Chip,
-  FormControlLabel,
   Link,
   Paper,
   Skeleton,
   Stack,
-  Switch,
   Table,
   TableBody,
   TableCell,
@@ -18,7 +16,7 @@ import {
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined'
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined'
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
 import { api } from '../api'
 import { rutaArticulo } from '../articulos'
@@ -43,36 +41,26 @@ type SugerenciaCompra = {
   nombre: string
   proveedor: string
   plazoEntregaDias: number
-  demandaDiaria: number
-  puntoReposicion: number
-  stockObjetivo: number
   stockActual: number
   cantidadComprar: number
-  diasFrecuenciaEstimada: number
 }
 
-type Columna = { label: string; align?: 'right'; detalle?: boolean; value: (item: SugerenciaCompra) => ReactNode }
+type Columna = { label: string; align?: 'right'; value: (item: SugerenciaCompra) => ReactNode }
 
 const enlace = ({ sku, nombre }: { sku: string; nombre: string }) => (
   <Link component={RouterLink} to={rutaArticulo(sku)} state={{ volver: '/reposicion' }}>{nombre}</Link>
 )
 
 const COLUMNAS: Columna[] = [
-  { label: 'Código', value: (item) => item.sku },
+  { label: 'SKU', value: (item) => item.sku },
   { label: 'Artículo', value: (item) => enlace(item) },
   { label: 'Proveedor', value: (item) => item.proveedor },
   { label: 'Quedan', align: 'right', value: (item) => item.stockActual },
   { label: 'Comprar', align: 'right', value: (item) => <strong>{item.cantidadComprar}</strong> },
   { label: 'Demora (días)', align: 'right', value: (item) => item.plazoEntregaDias },
-  { label: 'Demanda por día', align: 'right', detalle: true, value: (item) => item.demandaDiaria },
-  { label: 'Punto de reposición', align: 'right', detalle: true, value: (item) => item.puntoReposicion },
-  { label: 'Stock objetivo', align: 'right', detalle: true, value: (item) => item.stockObjetivo },
-  { label: 'Frecuencia (días)', align: 'right', detalle: true, value: (item) => item.diasFrecuenciaEstimada },
 ]
 
 export default function Reposicion() {
-  const [detalle, setDetalle] = useState(false)
-  const columnas = COLUMNAS.filter((columna) => detalle || !columna.detalle)
   const alertas = useQuery({
     queryKey: ['reposicion'],
     queryFn: () => api<AlertaReposicion[]>('/api/v1/reposicion'),
@@ -84,7 +72,7 @@ export default function Reposicion() {
 
   function descargarCsv() {
     const rows = [
-      ['Código', 'Artículo', 'Marca', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad sugerida'],
+      ['SKU', 'Artículo', 'Marca', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad sugerida'],
       ...(alertas.data ?? []).map((item) => [
         item.sku, item.nombre, item.marca ?? '',
         item.tipo === 'SIN_STOCK' ? 'Sin stock' : 'Stock bajo',
@@ -134,7 +122,7 @@ export default function Reposicion() {
           <TableHead>
             <TableRow>
               <TableCell>Estado</TableCell>
-              <TableCell>Código</TableCell>
+              <TableCell>SKU</TableCell>
               <TableCell>Artículo</TableCell>
               <TableCell>Marca</TableCell>
               <TableCell align="right">Quedan</TableCell>
@@ -152,7 +140,7 @@ export default function Reposicion() {
                     color={item.tipo === 'SIN_STOCK' ? 'error' : 'warning'}
                   />
                 </TableCell>
-                <TableCell data-label="Código">{item.sku}</TableCell>
+                <TableCell data-label="SKU">{item.sku}</TableCell>
                 <TableCell data-label="Artículo">{enlace(item)}</TableCell>
                 <TableCell data-label="Marca">{item.marca ?? '-'}</TableCell>
                 <TableCell data-label="Quedan" align="right">{item.stock}</TableCell>
@@ -167,35 +155,24 @@ export default function Reposicion() {
         </Table>
       </Paper>
 
-      <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1, justifyContent: 'space-between', alignItems: { sm: 'center' }, mt: 4, mb: 2 }}>
-        <Typography variant="h5" component="h2">Compras sugeridas</Typography>
-        <FormControlLabel
-          control={<Switch checked={detalle} onChange={(event) => setDetalle(event.target.checked)} />}
-          label="Ver cómo se calcula"
-        />
-      </Stack>
-      {detalle && (
-        <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-          Se estima con las ventas de los últimos 90 días. Punto de reposición y stock objetivo: demanda diaria × plazo de entrega + stock mínimo.
-        </Typography>
-      )}
+      <Typography variant="h5" component="h2" sx={{ mt: 4, mb: 2 }}>Compras sugeridas</Typography>
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
         <Table>
           <TableHead>
             <TableRow>
-              {columnas.map(({ label, align }) => <TableCell key={label} align={align}>{label}</TableCell>)}
+              {COLUMNAS.map(({ label, align }) => <TableCell key={label} align={align}>{label}</TableCell>)}
             </TableRow>
           </TableHead>
           <TableBody>
-            {!sugerencias.data ? <TableSkeleton columns={columnas.length} height={23} /> : sugerencias.data.map((item) => (
+            {!sugerencias.data ? <TableSkeleton columns={COLUMNAS.length} height={23} /> : sugerencias.data.map((item) => (
               <TableRow key={item.articuloId}>
-                {columnas.map(({ label, align, value }) => (
+                {COLUMNAS.map(({ label, align, value }) => (
                   <TableCell key={label} data-label={label} align={align}>{value(item)}</TableCell>
                 ))}
               </TableRow>
             ))}
             {sugerencias.data?.length === 0 && (
-              <TableRow><TableCell colSpan={columnas.length} align="center">No hay compras sugeridas, o todavía no hay ventas suficientes para calcularlas.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={COLUMNAS.length} align="center">No hay compras sugeridas, o todavía no hay ventas suficientes para calcularlas.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>

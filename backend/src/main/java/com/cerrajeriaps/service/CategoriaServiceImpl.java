@@ -26,7 +26,7 @@ public class CategoriaServiceImpl implements CategoriaService {
 
     @Override
     public CategoriaResponse create(CategoriaRequest request) {
-        if (repository.findByCodigo(request.getCodigo()).isPresent()) {
+        if (request.getCodigo() != null && repository.findByCodigo(request.getCodigo()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe una categoría con ese código");
         }
         Categoria entity = mapper.toEntity(request);

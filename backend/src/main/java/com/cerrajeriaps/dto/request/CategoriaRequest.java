@@ -9,8 +9,8 @@ import jakarta.validation.constraints.Size;
 @Data
 @NoArgsConstructor
 public class CategoriaRequest {
-    @NotBlank
-    @Size(max = 255)
+    /** Optional: the screens do not ask for it */
+    @Size(min = 1, max = 255)
     private String codigo;
     @NotBlank
     @Size(max = 255)

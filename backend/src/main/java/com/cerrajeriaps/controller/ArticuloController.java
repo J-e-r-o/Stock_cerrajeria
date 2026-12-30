@@ -6,6 +6,7 @@ import com.cerrajeriaps.service.interfaces.ArticuloService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -14,19 +15,25 @@ import java.util.List;
 @RequestMapping("/api/v1/articulos")
 public class ArticuloController {
     private final ArticuloService service;
+    private final SimpMessagingTemplate messaging;
 
-    public ArticuloController(ArticuloService service) {
+    public ArticuloController(ArticuloService service, SimpMessagingTemplate messaging) {
         this.service = service;
+        this.messaging = messaging;
     }
 
     @PostMapping
     public ResponseEntity<ArticuloResponse> create(@Valid @RequestBody ArticuloRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
+        ArticuloResponse articulo = service.create(request);
+        messaging.convertAndSend("/topic/stock", "changed");
+        return ResponseEntity.status(HttpStatus.CREATED).body(articulo);
     }
 
     @PutMapping("/{id}")
     public ArticuloResponse update(@PathVariable Long id, @Valid @RequestBody ArticuloRequest request) {
-        return service.update(id, request);
+        ArticuloResponse articulo = service.update(id, request);
+        messaging.convertAndSend("/topic/stock", "changed");
+        return articulo;
     }
 
     @GetMapping("/{id}")
@@ -48,6 +55,7 @@ public class ArticuloController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);
+        messaging.convertAndSend("/topic/stock", "changed");
         return ResponseEntity.noContent().build();
     }
 }

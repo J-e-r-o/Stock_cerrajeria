@@ -19,7 +19,7 @@ type Articulo = {
   precioVentaEfectivo?: number; precioVentaTarjeta?: number; moneda: string
 }
 export type Stock = { articuloId: number; almacenId: number; cantidad: number }
-type Categoria = { id: number; codigo: string; nombre: string }
+type Categoria = { id: number; nombre: string }
 type Almacen = { id: number; nombre: string }
 
 // The theme closes each card on its last cell, which here is hidden on a phone
@@ -73,7 +73,7 @@ export default function Inventario() {
 
       <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, alignItems: { sm: 'center' }, mb: 2 }}>
         <TextField
-          label="Buscar por nombre o código"
+          label="Buscar por nombre o SKU"
           value={busqueda}
           onChange={(event) => setBusqueda(event.target.value)}
           sx={{ flex: 1 }}
