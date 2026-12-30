@@ -1,31 +1,37 @@
 import {
-  Box, Button, DialogActions, DialogContent,
-  DialogTitle, Paper, Stack, Table, TableBody,
+  Alert, Box, Button, Chip, DialogActions, DialogContent,
+  DialogTitle, MenuItem, Paper, Stack, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 import LinkOff from '@mui/icons-material/LinkOff'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
+import CampoTexto from '../CampoTexto'
 import FormDialog from '../FormDialog'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import RowActions from '../RowActions'
 import TableSkeleton from '../TableSkeleton'
+import { usePorPartes } from '../usePorPartes'
 import { getSession } from '../auth'
 import { toast } from '../toast'
 import ConfirmDialog from '../ConfirmDialog'
 import GoogleLogo from '../GoogleLogo'
 
-type Usuario = { publicId: string; name: string; email: string; google: boolean }
+type Usuario = { publicId: string; name: string; email: string; google: boolean; admin: boolean }
 
 export default function Personal() {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Usuario | null>(null)
+  const [tipo, setTipo] = useState('personal')
   const [deleting, setDeleting] = useState<Usuario | null>(null)
   const [disconnecting, setDisconnecting] = useState<Usuario | null>(null)
   const usuarios = useQuery({ queryKey: ['usuarios'], queryFn: () => api<Usuario[]>('/api/v1/user') })
+  // From the list and not from the session, that keeps what it was when it started. The API checks it again
+  const esAdmin = !!usuarios.data?.some(({ email, admin }) => admin && email === getSession()?.email)
+  const { visibles, mas } = usePorPartes(usuarios.data)
   const save = useMutation({
     mutationFn: (body: object) => api<Usuario>(editing ? `/api/v1/user/${editing.publicId}` : '/api/v1/user/create', {
       method: editing ? 'PUT' : 'POST', body: JSON.stringify(body),
@@ -41,7 +47,7 @@ export default function Personal() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['usuarios'] })
       setDeleting(null)
-      toast('Usuario eliminado')
+      toast('Personal eliminado')
     },
   })
 
@@ -56,28 +62,29 @@ export default function Personal() {
 
   function openForm(usuario: Usuario | null) {
     setEditing(usuario)
+    setTipo(usuario?.admin ? 'administrador' : 'personal')
     setOpen(true)
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    save.mutate({ name: form.get('name'), email: form.get('email') })
+    save.mutate({ name: form.get('name'), email: form.get('email'), admin: tipo === 'administrador' })
   }
 
   return (
     <>
-      <PageHeader action={<Button variant="contained" onClick={() => openForm(null)}>Nuevo usuario</Button>} />
+      <PageHeader action={esAdmin && <Button variant="contained" onClick={() => openForm(null)}>Nuevo personal</Button>} />
       <LoadError queries={[usuarios]}>No se pudo cargar el personal.</LoadError>
 
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
           <Table>
             <TableHead><TableRow>
-              <TableCell>Nombre</TableCell><TableCell>Email</TableCell>
-              <TableCell align="right">Acciones</TableCell>
+              <TableCell>Nombre</TableCell><TableCell>Email</TableCell><TableCell>Tipo</TableCell>
+              <TableCell align="right">{esAdmin && 'Acciones'}</TableCell>
             </TableRow></TableHead>
             <TableBody>
-              {usuarios.isLoading ? <TableSkeleton columns={3} height={44} /> : usuarios.data?.map((usuario) => (
+              {usuarios.isLoading ? <TableSkeleton columns={4} height={44} /> : visibles?.map((usuario) => (
                 <TableRow key={usuario.publicId}>
                   <TableCell data-label="Nombre">
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -86,10 +93,13 @@ export default function Personal() {
                     </Stack>
                   </TableCell>
                   <TableCell data-label="Email">{usuario.email}</TableCell>
+                  <TableCell data-label="Tipo">
+                    <Chip size="small" color={usuario.admin ? 'error' : 'success'} label={usuario.admin ? 'Administrador' : 'Personal'} />
+                  </TableCell>
                   <TableCell data-label="" align="right">
                     {/* Your own user is changed in Ajustes */}
-                    {usuario.email === getSession()?.email ? 'Usuario actual' : (
-                      <RowActions item="usuario" name={usuario.name} onEdit={() => openForm(usuario)} onDelete={() => setDeleting(usuario)}>
+                    {usuario.email === getSession()?.email ? '-' : esAdmin && (
+                      <RowActions item="personal" name={usuario.name} onEdit={() => openForm(usuario)} onDelete={() => setDeleting(usuario)}>
                         {usuario.google && (
                           <Button startIcon={<LinkOff />} aria-label={`Desconectar Google de ${usuario.name}`} onClick={() => setDisconnecting(usuario)}>
                             Desconectar Google
@@ -103,15 +113,20 @@ export default function Personal() {
             </TableBody>
           </Table>
       </Paper>
+      {mas}
 
       <FormDialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
         <Box component="form" onSubmit={submit}>
-          <DialogTitle>{editing ? 'Editar usuario' : 'Nuevo usuario'}</DialogTitle>
+          <DialogTitle>{editing ? 'Editar personal' : 'Nuevo personal'}</DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
-              <TextField name="name" label="Nombre" required autoComplete="off" defaultValue={editing?.name ?? ''} />
-              <TextField name="email" label="Email" type="email" required autoComplete="off" defaultValue={editing?.email ?? ''} />
-              {!editing && <Typography variant="body2" color="textSecondary">El usuario recibirá un correo para activar su cuenta.</Typography>}
+              <CampoTexto name="name" label="Nombre" required autoComplete="off" defaultValue={editing?.name ?? ''} />
+              <CampoTexto name="email" label="Email" type="email" required autoComplete="off" defaultValue={editing?.email ?? ''} />
+              <TextField name="tipo" label="Tipo" select required value={tipo} onChange={(event) => setTipo(event.target.value)}>
+                <MenuItem value="personal">Personal</MenuItem><MenuItem value="administrador">Administrador</MenuItem>
+              </TextField>
+              {tipo === 'administrador' && <Alert severity="warning">Los administradores pueden agregar, editar y eliminar personal.</Alert>}
+              {!editing && <Typography variant="body2" color="textSecondary">El personal recibirá un correo para activar su cuenta.</Typography>}
             </Stack>
           </DialogContent>
           <DialogActions>
@@ -122,7 +137,7 @@ export default function Personal() {
       </FormDialog>
       <ConfirmDialog
         open={!!deleting}
-        title="Eliminar usuario"
+        title="Eliminar personal"
         loading={remove.isPending}
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && remove.mutate(deleting)}

@@ -23,4 +23,7 @@ public class UserRequest {
 
     @Email
     private String email;
+
+    /** Ignored in PUT /user/me: nobody changes their own. */
+    private Boolean admin;
 }

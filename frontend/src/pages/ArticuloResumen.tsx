@@ -1,15 +1,18 @@
 import ArrowBack from '@mui/icons-material/ArrowBack'
+import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
 import EditOutlined from '@mui/icons-material/EditOutlined'
 import { Box, Button, Chip, Divider, Skeleton, Stack, Typography } from '@mui/material'
-import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
-import { buscarArticulo, rutaArticulo } from '../articulos'
+import { buscarArticulo, rutaArticulo, type Articulo } from '../articulos'
 import { Miniatura } from '../CampoImagen'
+import ConfirmDialog from '../ConfirmDialog'
 import { importe } from '../format'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
+import { toast } from '../toast'
 import { Tarjeta, type Opcion } from './Articulo'
 import { StockChip, type Stock } from './Inventario'
 
@@ -18,6 +21,10 @@ export default function ArticuloResumen() {
   const sku = useParams().sku!
   // The list it comes from, to go back to it as it was
   const { state } = useLocation()
+  const volver: string = state?.volver ?? `/inventario${state?.search ?? ''}`
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [eliminar, setEliminar] = useState(false)
   const articulo = useQuery({
     // Not the key of the form, that must never start from this copy
     queryKey: ['articulos', 'resumen', sku],
@@ -39,6 +46,16 @@ export default function ArticuloResumen() {
     queryFn: () => api<{ proveedorId: number; precioCompra?: number }[]>(`/api/v1/articulos/${id}/proveedores`),
     enabled: !!id,
   })
+  const remove = useMutation({
+    // Without an answer it was deleted. The API archives the ones that the history needs, and returns them
+    mutationFn: (articuloId: number) => api<Articulo | undefined>(`/api/v1/articulos/${articuloId}`, { method: 'DELETE' }),
+    onSuccess: (archivado) => {
+      if (archivado) toast(`${archivado.nombre} tiene movimientos o cierres registrados. Se archivó en lugar de eliminarse.`, 'warning')
+      else toast('Artículo eliminado')
+      navigate(volver)
+      for (const key of ['articulos', 'stock', 'dashboard']) queryClient.invalidateQueries({ queryKey: [key] })
+    },
+  })
   const queries = [articulo, stock, almacenes, categorias, proveedores, propias, propios]
   const nombre = (opciones: Opcion[] | undefined, buscado: number) => opciones?.find((item) => item.id === buscado)?.nombre ?? buscado
   const { data } = articulo
@@ -51,8 +68,9 @@ export default function ArticuloResumen() {
       <PageHeader
         title={data?.nombre ?? 'Artículo'}
         action={(
-          <Stack direction="row" sx={{ gap: 1, flexShrink: 0 }}>
-            <Button component={Link} to={state?.volver ?? `/inventario${state?.search ?? ''}`} startIcon={<ArrowBack />}>Volver</Button>
+          <Stack direction="row" sx={{ gap: 1, flexShrink: 0, flexWrap: 'wrap' }}>
+            <Button component={Link} to={volver} startIcon={<ArrowBack />}>Volver</Button>
+            <Button color="error" disabled={!data} onClick={() => setEliminar(true)} startIcon={<DeleteOutlined />}>Eliminar artículo</Button>
             <Button variant="contained" component={Link} to={`${rutaArticulo(sku)}/editar`} state={{ volver: rutaArticulo(sku), estado: state }} startIcon={<EditOutlined />}>Editar</Button>
           </Stack>
         )}
@@ -68,7 +86,7 @@ export default function ArticuloResumen() {
                   <Dato label="SKU">{data.sku}</Dato>
                   {data.marca && <Dato label="Marca">{data.marca}</Dato>}
                   <Dato label="Categorías">{propias.data?.map((item) => nombre(categorias.data, item.categoriaId)).join(', ') || '-'}</Dato>
-                  {data.estado === 'inactivo' && <Dato label="Estado"><Chip size="small" label="Inactivo" /></Dato>}
+                  {data.estado === 'inactivo' && <Dato label="Estado"><Chip size="small" label="Archivado" /></Dato>}
                 </Lista>
                 {data.descripcion && <Typography sx={{ mt: 2, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{data.descripcion}</Typography>}
               </Box>
@@ -110,6 +128,16 @@ export default function ArticuloResumen() {
           )}
         </Stack>
       )}
+      <ConfirmDialog
+        open={eliminar}
+        title="Eliminar artículo"
+        loading={remove.isPending}
+        onClose={() => setEliminar(false)}
+        onConfirm={() => id && remove.mutate(id, { onError: () => setEliminar(false) })}
+      >
+        Se eliminará <strong>{data?.nombre}</strong>{total > 0 && ` y su stock (${total})`}. Esta acción no se puede deshacer.
+        Si tiene movimientos o cierres mensuales registrados, se archivará para conservar el historial.
+      </ConfirmDialog>
     </Box>
   )
 }

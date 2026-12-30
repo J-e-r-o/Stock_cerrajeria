@@ -29,7 +29,7 @@ public class InitialUserConfig {
         }
         return args -> {
             if (userRepository.count() == 0) {
-                userService.createUser(UserRequest.builder().name(name).email(email).password(password).build());
+                userService.createUser(UserRequest.builder().name(name).email(email).password(password).admin(true).build());
                 logger.info("Initial user created: {}", email);
             }
         };

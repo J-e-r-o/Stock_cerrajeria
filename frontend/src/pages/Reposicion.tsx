@@ -23,6 +23,7 @@ import { rutaArticulo } from '../articulos'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
+import { usePorPartes } from '../usePorPartes'
 
 type AlertaReposicion = {
   articuloId: number
@@ -69,6 +70,9 @@ export default function Reposicion() {
     queryKey: ['reposicion-sugerencias'],
     queryFn: () => api<SugerenciaCompra[]>('/api/v1/reposicion/sugerencias'),
   })
+
+  const alertasPorPartes = usePorPartes(alertas.data)
+  const sugerenciasPorPartes = usePorPartes(sugerencias.data)
 
   function descargarCsv() {
     const rows = [
@@ -131,7 +135,7 @@ export default function Reposicion() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {!alertas.data ? <TableSkeleton columns={7} height={24} /> : alertas.data.map((item) => (
+            {!alertas.data ? <TableSkeleton columns={7} height={24} /> : alertasPorPartes.visibles?.map((item) => (
               <TableRow key={item.articuloId}>
                 <TableCell data-label="Estado">
                   <Chip
@@ -154,6 +158,7 @@ export default function Reposicion() {
           </TableBody>
         </Table>
       </Paper>
+      {alertasPorPartes.mas}
 
       <Typography variant="h5" component="h2" sx={{ mt: 4, mb: 2 }}>Compras sugeridas</Typography>
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
@@ -164,7 +169,7 @@ export default function Reposicion() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {!sugerencias.data ? <TableSkeleton columns={COLUMNAS.length} height={23} /> : sugerencias.data.map((item) => (
+            {!sugerencias.data ? <TableSkeleton columns={COLUMNAS.length} height={23} /> : sugerenciasPorPartes.visibles?.map((item) => (
               <TableRow key={item.articuloId}>
                 {COLUMNAS.map(({ label, align, value }) => (
                   <TableCell key={label} data-label={label} align={align}>{value(item)}</TableCell>
@@ -177,6 +182,7 @@ export default function Reposicion() {
           </TableBody>
         </Table>
       </Paper>
+      {sugerenciasPorPartes.mas}
     </>
   )
 }

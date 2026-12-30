@@ -45,6 +45,14 @@ docker compose up -d --build app        # en prod: app-prod
 | `app` | http://localhost:8080 (`SERVER_PORT`) | API Spring Boot |
 | `db` | `localhost:5432` (`DB_PORT`) | PostgreSQL 19 |
 
+Los datos de PostgreSQL se guardan en `data/`, en la raíz del proyecto (fuera de git). Antes estaban en el volumen `cerrajeria_pgdata`; para traerlos, con `data/` todavía sin crear:
+
+```sh
+docker compose down
+docker run --rm -v cerrajeria_pgdata:/de:ro -v "$PWD/data":/a postgres:19 cp -a /de/. /a/
+docker compose up -d
+```
+
 Con el perfil `prod`, `ADMIN_*` no se usa: mientras no haya usuarios, el primero se crea desde un enlace que imprime el backend al arrancar. Ahí se cargan nombre, email y contraseña, y el usuario se crea recién al confirmar desde el enlace que llega a ese email. El enlace usa `WEB_URL` y cambia en cada arranque: `docker compose --profile prod logs app-prod | grep Enlace`.
 
 Los puertos se cambian en `.env` (`WEB_PORT` y `SERVER_PORT`).

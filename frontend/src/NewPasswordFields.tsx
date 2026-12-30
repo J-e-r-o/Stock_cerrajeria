@@ -1,5 +1,5 @@
-import { TextField } from '@mui/material'
 import { useState } from 'react'
+import CampoTexto from './CampoTexto'
 import PasswordToggle from './PasswordToggle'
 
 // The API checks the length again (NewPassword.java), and also that it is not a common one or the name of the user
@@ -13,7 +13,7 @@ export default function NewPasswordFields() {
 
   return (
     <>
-      <TextField
+      <CampoTexto
         name="password"
         label="Contraseña nueva"
         type={show ? 'text' : 'password'}
@@ -27,7 +27,7 @@ export default function NewPasswordFields() {
           input: { endAdornment: <PasswordToggle show={show} onToggle={() => setShow((v) => !v)} /> },
         }}
       />
-      <TextField
+      <CampoTexto
         name="repeat"
         label="Repetir contraseña nueva"
         type={showRepeat ? 'text' : 'password'}

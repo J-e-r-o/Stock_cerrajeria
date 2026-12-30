@@ -8,6 +8,7 @@ import { mes, pesos } from '../format'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
+import { usePorPartes } from '../usePorPartes'
 
 type Almacen = { id: number; nombre: string }
 type Linea = {
@@ -36,6 +37,8 @@ export default function Cierre() {
       `/api/v1/stock-mensual?periodo=${periodo}-01${almacenId ? `&almacenId=${almacenId}` : ''}`,
     ),
   })
+
+  const { visibles, mas } = usePorPartes(cierre.data)
 
   function descargarCsv() {
     const rows = [
@@ -97,7 +100,7 @@ export default function Cierre() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {cierre.isLoading ? <TableSkeleton columns={5} height={23} /> : cierre.data?.map((item) => (
+              {cierre.isLoading ? <TableSkeleton columns={5} height={23} /> : visibles?.map((item) => (
                 <TableRow key={`${item.articuloId}-${item.almacenId}`}>
                   <TableCell data-label="SKU">{item.sku}</TableCell>
                   <TableCell data-label="Artículo">{item.articulo}</TableCell>
@@ -115,6 +118,7 @@ export default function Cierre() {
           </Table>
         </Paper>
       )}
+      {mas}
     </>
   )
 }

@@ -85,6 +85,10 @@ public class SecurityConfig {
                         ).permitAll()
                         // An img tag cannot send the token
                         .requestMatchers(HttpMethod.GET, "/api/v1/imagenes/*").permitAll()
+                        // Ajustes needs the list too, for the email that waits to be confirmed
+                        .requestMatchers(HttpMethod.GET, "/api/v1/user").authenticated()
+                        .requestMatchers("/api/v1/user/me/**").authenticated()
+                        .requestMatchers("/api/v1/user/**").hasAuthority("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(e -> e
@@ -132,7 +136,8 @@ public class SecurityConfig {
                         .withUsername(user.getEmail())
                         // Only used to check the session token: AuthServiceImpl checks the password
                         .password(user.sessionKey())
-                        .authorities("USER")
+                        // Read in every request: who stops being an admin loses it at once
+                        .authorities(user.isAdmin() ? new String[]{"USER", "ADMIN"} : new String[]{"USER"})
                         .build()
                 )
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));

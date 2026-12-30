@@ -9,11 +9,13 @@ import { api } from '../api'
 import Buscador from '../Buscador'
 import CampoNumero from '../CampoNumero'
 import CampoTelefonos, { Telefonos } from '../CampoTelefonos'
+import CampoTexto from '../CampoTexto'
 import FormDialog from '../FormDialog'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import RowActions from '../RowActions'
 import TableSkeleton from '../TableSkeleton'
+import { usePorPartes } from '../usePorPartes'
 import { toast } from '../toast'
 import ConfirmDialog from '../ConfirmDialog'
 import { usePedido, type Item } from '../useAgregar'
@@ -87,8 +89,8 @@ function AlmacenesCrud() {
         <Box component="form" onSubmit={submit}>
           <DialogTitle>{editing ? 'Editar' : 'Nuevo'} almacén</DialogTitle>
           <DialogContent><Stack spacing={2} sx={{mt:1}}>
-            <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre ?? nombre}/>
-            <TextField name="descripcion" slotProps={{ htmlInput: { maxLength: 255 } }} label="Descripción" defaultValue={editing?.descripcion ?? ''}/>
+            <CampoTexto name="nombre" label="Nombre" required defaultValue={editing?.nombre ?? nombre}/>
+            <CampoTexto name="descripcion" label="Descripción" defaultValue={editing?.descripcion ?? ''}/>
             <TextField name="estado" label="Estado" select required defaultValue={editing?.estado ?? 'activo'}>
               <MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem>
             </TextField>
@@ -115,10 +117,10 @@ function ProveedoresCrud() {
     <TableRows item="proveedor" plural="proveedores" query={query} rows={query.data??[]} columns={[['Nombre',(r:Proveedor)=>r.nombre],['Teléfonos',(r:Proveedor)=><Telefonos numeros={r.telefonos} />],['Email',(r:Proveedor)=>r.email??'-'],['Plazo (días)',(r:Proveedor)=>String(r.plazoEntregaDias)],['Estado',(r:Proveedor)=><EstadoChip estado={r.estado} />]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
     <FormDialog open={open} onClose={()=>cerrar()} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nuevo'} proveedor</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
-        <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
-        <TextField name="contacto" label="Persona de contacto" defaultValue={editing?.contacto??''}/>
+        <CampoTexto name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
+        <CampoTexto name="contacto" label="Persona de contacto" defaultValue={editing?.contacto??''}/>
         <CampoTelefonos defaultValue={editing?.telefonos}/>
-        <TextField name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
+        <CampoTexto name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
         <CampoNumero name="plazoEntregaDias" label="Plazo de entrega (días)" decimales={0} min={1} required defaultValue={editing?.plazoEntregaDias??1}/>
         <TextField name="estado" label="Estado" select required defaultValue={editing?.estado??'activo'}><MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem></TextField>
       </Stack></DialogContent><DialogActions><Button onClick={()=>cerrar()}>Cancelar</Button><Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button></DialogActions>
@@ -138,9 +140,9 @@ function CategoriasCrud() {
     <TableRows item="categoría" plural="categorías" query={query} rows={query.data??[]} columns={[['Nombre',(r:Categoria)=>r.nombre]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
     <FormDialog open={open} onClose={()=>cerrar()} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nueva'} categoría</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
-        <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
+        <CampoTexto name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
         <Buscador name="categoriaPadreId" label="Categoría padre (opcional)" options={query.data?.filter((c)=>c.id!==editing?.id)} defaultValue={editing?.categoriaPadreId?[editing.categoriaPadreId]:[]}/>
-        <TextField name="descripcion" slotProps={{ htmlInput: { maxLength: 255 } }} label="Descripción" defaultValue={editing?.descripcion??''}/>
+        <CampoTexto name="descripcion" label="Descripción" defaultValue={editing?.descripcion??''}/>
       </Stack></DialogContent><DialogActions><Button onClick={()=>cerrar()}>Cancelar</Button><Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button></DialogActions>
     </Box></FormDialog>
   </CrudShell>
@@ -156,9 +158,9 @@ function ClientesCrud() {
     <TableRows item="cliente" plural="clientes" query={query} rows={query.data??[]} columns={[['Nombre',(r:Cliente)=>r.nombre],['Teléfonos',(r:Cliente)=><Telefonos numeros={r.telefonos} />],['Email',(r:Cliente)=>r.email??'-'],['Estado',(r:Cliente)=><EstadoChip estado={r.estado} />]]} onEdit={(r)=>{setEditing(r);abrir()}} remove={remove} />
     <FormDialog open={open} onClose={()=>cerrar()} fullWidth><Box component="form" onSubmit={submit}>
       <DialogTitle>{editing?'Editar':'Nuevo'} cliente</DialogTitle><DialogContent><Stack spacing={2} sx={{mt:1}}>
-        <TextField name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
+        <CampoTexto name="nombre" label="Nombre" required defaultValue={editing?.nombre??nombre}/>
         <CampoTelefonos defaultValue={editing?.telefonos}/>
-        <TextField name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
+        <CampoTexto name="email" label="Email" type="email" defaultValue={editing?.email??''}/>
         <TextField name="estado" label="Estado" select required defaultValue={editing?.estado??'activo'}><MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem></TextField>
       </Stack></DialogContent><DialogActions><Button onClick={()=>cerrar()}>Cancelar</Button><Button type="submit" variant="contained" loading={save.isPending}>Guardar</Button></DialogActions>
     </Box></FormDialog>
@@ -187,6 +189,7 @@ function TableRows<T extends { id: number; nombre: string }>({ item, plural, que
   onEdit: (row: T) => void; remove: UseMutationResult<void, Error, number>
 }) {
   const [deleting, setDeleting] = useState<T | null>(null)
+  const { visibles, mas } = usePorPartes(rows)
   if (query.isError) return <LoadError queries={[query]}>No se pudo cargar.</LoadError>
   return (
     <>
@@ -197,7 +200,7 @@ function TableRows<T extends { id: number; nombre: string }>({ item, plural, que
             <TableCell align="right">Acciones</TableCell>
           </TableRow></TableHead>
           <TableBody>
-            {query.isLoading ? <TableSkeleton columns={columns.length + 1} height={44} /> : rows.map((row) => (
+            {query.isLoading ? <TableSkeleton columns={columns.length + 1} height={44} /> : visibles?.map((row) => (
               <TableRow key={row.id}>
                 {columns.map(([label, render]) => <TableCell key={label} data-label={label}>{render(row)}</TableCell>)}
                 <TableCell data-label="" align="right">
@@ -211,6 +214,7 @@ function TableRows<T extends { id: number; nombre: string }>({ item, plural, que
           </TableBody>
         </Table>
       </Paper>
+      {mas}
       <ConfirmDialog
         open={!!deleting}
         title={`Eliminar ${item}`}

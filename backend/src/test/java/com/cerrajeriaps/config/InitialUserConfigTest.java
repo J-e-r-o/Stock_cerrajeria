@@ -29,7 +29,7 @@ class InitialUserConfigTest {
     void createsConfiguredUserOnlyWhenThereAreNone() throws Exception {
         start("Admin", "admin@test.com", "secret");
         verify(userService).createUser(argThat(u -> u.getName().equals("Admin")
-                && u.getEmail().equals("admin@test.com") && u.getPassword().equals("secret")));
+                && u.getEmail().equals("admin@test.com") && u.getPassword().equals("secret") && u.getAdmin()));
 
         clearInvocations(userService);
         when(userRepository.count()).thenReturn(1L);

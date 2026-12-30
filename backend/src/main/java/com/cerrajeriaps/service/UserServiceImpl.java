@@ -70,6 +70,7 @@ public class UserServiceImpl implements UserService {
         boolean invite = isBlank(userRequest.getPassword());
         user.setPassword(this.passwordEncoder.encode(invite ? UUID.randomUUID().toString() : userRequest.getPassword()));
         user.setHasPassword(!invite);
+        user.setAdmin(Boolean.TRUE.equals(userRequest.getAdmin()));
 
         try {
             user = this.userRepository.save(user);
@@ -86,12 +87,20 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public UserResponse updateUser(UserRequest userRequest, UUID publicId){
+    public UserResponse updateUser(UserRequest userRequest, UUID publicId, String currentEmail){
         // Otherwise any user could enter with the account of another, or skip the current password in their own
         if (userRequest.getPassword() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contraseña solo la puede cambiar su dueño, desde Ajustes");
         }
         User user = userRepository.findByPublicId(publicId).orElseThrow(()-> new UserNotFoundException("User not found."));
+        if (userRequest.getAdmin() != null) {
+            // With this and deleteUser there is always an admin left
+            // shortcut: two admins that remove each other at the same moment leave none, lock the table if it ever happens
+            if (!userRequest.getAdmin() && user.getEmail().equals(currentEmail)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "No puede dejar de ser administrador por su cuenta. Debe cambiarlo otro administrador.");
+            }
+            user.setAdmin(userRequest.getAdmin());
+        }
         return userMapper.toResponse(update(user, userRequest));
     }
 

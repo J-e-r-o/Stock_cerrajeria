@@ -1,6 +1,6 @@
 import {
   Box, Button, Chip, Link, Paper, Skeleton, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Typography,
+  TableCell, TableHead, TableRow, Typography,
 } from '@mui/material'
 import EditOutlined from '@mui/icons-material/EditOutlined'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -10,9 +10,11 @@ import { api } from '../api'
 import { rutaArticulo } from '../articulos'
 import Buscador from '../Buscador'
 import { importe } from '../format'
+import CampoTexto from '../CampoTexto'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
+import { usePorPartes } from '../usePorPartes'
 
 type Articulo = {
   id: number; sku: string; nombre: string; stockMinimo: number; estado: string
@@ -32,9 +34,8 @@ export default function Inventario() {
   const [busqueda, setBusqueda] = useState(params.get('q') ?? '')
   const [categoriaId, setCategoriaId] = useState(params.get('categoriaId') ?? '')
   const [almacenId, setAlmacenId] = useState(params.get('almacenId') ?? '')
-  const [inactivos, setInactivos] = useState(params.has('inactivos'))
   const query = new URLSearchParams(
-    Object.entries({ q: busqueda.trim(), categoriaId, almacenId, inactivos: inactivos ? '1' : '' }).filter(([, value]) => value),
+    Object.entries({ q: busqueda.trim(), categoriaId, almacenId }).filter(([, value]) => value),
   ).toString()
   const search = query && `?${query}`
   useEffect(() => { navigate({ search }, { replace: true }) }, [navigate, search])
@@ -50,8 +51,8 @@ export default function Inventario() {
   const almacenes = useQuery({ queryKey: ['almacenes'], queryFn: () => api<Almacen[]>('/api/v1/almacenes') })
 
   const cargando = articulos.isLoading || stock.isLoading
-  const visibles = articulos.data?.filter(({ estado }) => (estado === 'inactivo') === inactivos)
-  const cantidadInactivos = articulos.data?.filter(({ estado }) => estado === 'inactivo').length ?? 0
+  const encontrados = articulos.data?.filter(({ estado }) => estado !== 'inactivo')
+  const { visibles, mas } = usePorPartes(encontrados)
   const stockTotal = new Map<number, number>()
   const stockVisible = new Map<number, number>()
   stock.data?.forEach((item) => {
@@ -63,7 +64,6 @@ export default function Inventario() {
   const filtros = [
     { label: `Categoría: ${categorias.data?.find((item) => item.id === Number(categoriaId))?.nombre}`, valor: categoriaId, quitar: () => setCategoriaId('') },
     { label: `Almacén: ${almacenes.data?.find((item) => item.id === Number(almacenId))?.nombre}`, valor: almacenId, quitar: () => setAlmacenId('') },
-    { label: 'Inactivos', valor: inactivos, quitar: () => setInactivos(false) },
   ].filter(({ valor }) => valor)
 
   return (
@@ -72,7 +72,7 @@ export default function Inventario() {
       <LoadError queries={[articulos, stock]}>No se pudo cargar el inventario o el stock.</LoadError>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, alignItems: { sm: 'center' }, mb: 2 }}>
-        <TextField
+        <CampoTexto
           label="Buscar por nombre o SKU"
           value={busqueda}
           onChange={(event) => setBusqueda(event.target.value)}
@@ -98,15 +98,10 @@ export default function Inventario() {
       <Stack direction="row" sx={{ gap: 1, alignItems: 'center', minHeight: 44, mb: 2 }}>
         <Buscador label="Categoría" size="small" options={categorias.data} value={categoriaId ? [Number(categoriaId)] : []}
           onChange={([id]) => setCategoriaId(id ? String(id) : '')} sx={{ width: 260 }} />
-        {(cantidadInactivos > 0 || inactivos) && (
-          <Button size="small" aria-pressed={inactivos} variant={inactivos ? 'contained' : 'outlined'} onClick={() => setInactivos(!inactivos)} sx={{ flexShrink: 0 }}>
-            Inactivos ({cantidadInactivos})
-          </Button>
-        )}
       </Stack>
       <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 2 }}>
         <Typography variant="body2" color="textSecondary">
-          {articulos.isLoading ? <Skeleton width={90} /> : visibles?.length === 1 ? '1 artículo' : `${visibles?.length ?? 0} artículos`}
+          {articulos.isLoading ? <Skeleton width={90} /> : encontrados?.length === 1 ? '1 artículo' : `${encontrados?.length ?? 0} artículos`}
         </Typography>
         {filtros.map(({ label, quitar }) => <Chip key={label} label={label} onDelete={quitar} />)}
       </Stack>
@@ -152,6 +147,7 @@ export default function Inventario() {
             </TableBody>
           </Table>
       </Paper>
+      {mas}
 
     </>
   )

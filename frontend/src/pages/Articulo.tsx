@@ -7,6 +7,7 @@ import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate, useParams 
 import { api } from '../api'
 import { buscarArticulo, calcularFormula, enPesos, rutaArticulo, sigueFormula, usePreciosConfig, type Articulo } from '../articulos'
 import { getSession } from '../auth'
+import CampoTexto from '../CampoTexto'
 import ConfirmDialog from '../ConfirmDialog'
 import { importe, pesos } from '../format'
 import Buscador from '../Buscador'
@@ -166,9 +167,9 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
       <Stack component="form" id="articulo" ref={form} onSubmit={submit} spacing={3}>
         <Tarjeta title="Datos">
           <Box sx={dosColumnas}>
-            <TextField name="nombre" label="Nombre" required defaultValue={valor('nombre', articulo?.nombre ?? pedido?.nombre)} sx={{ gridColumn: '1 / -1' }} />
-            <TextField name="sku" label="SKU" required defaultValue={valor('sku', articulo?.sku)} />
-            <TextField name="marca" label="Marca (opcional)" defaultValue={valor('marca', articulo?.marca)} />
+            <CampoTexto name="nombre" label="Nombre" required defaultValue={valor('nombre', articulo?.nombre ?? pedido?.nombre)} sx={{ gridColumn: '1 / -1' }} />
+            <CampoTexto name="sku" label="SKU" required defaultValue={valor('sku', articulo?.sku)} />
+            <CampoTexto name="marca" label="Marca (opcional)" defaultValue={valor('marca', articulo?.marca)} />
             <TextField name="moneda" label="Moneda de los precios" select value={moneda} onChange={(event) => setMoneda(event.target.value)}
               error={moneda === 'dolares' && !!formulas.data && !cotizacion}
               helperText={moneda !== 'dolares' || !formulas.data ? undefined
@@ -216,10 +217,10 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
 
         <Tarjeta title="Más datos">
           <Box sx={dosColumnas}>
-            <TextField name="descripcion" slotProps={{ htmlInput: { maxLength: 255 } }} label="Descripción (opcional)" multiline defaultValue={valor('descripcion', articulo?.descripcion)} sx={{ gridColumn: '1 / -1' }} />
+            <CampoTexto name="descripcion" label="Descripción (opcional)" multiline defaultValue={valor('descripcion', articulo?.descripcion)} sx={{ gridColumn: '1 / -1' }} />
             <CampoImagen name="imagenUrl" defaultValue={String(valor('imagenUrl', articulo?.imagenUrl))} />
             <TextField name="estado" label="Estado" select required defaultValue={valor('estado', articulo?.estado ?? 'activo')}>
-              <MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem>
+              <MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Archivado</MenuItem>
             </TextField>
           </Box>
         </Tarjeta>

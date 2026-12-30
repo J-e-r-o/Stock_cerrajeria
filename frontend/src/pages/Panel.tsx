@@ -23,6 +23,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import { rutaArticulo, usePreciosConfig } from '../articulos'
 import Cambio from '../Cambio'
+import CampoTexto from '../CampoTexto'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import Splash from '../Splash'
@@ -31,6 +32,7 @@ import TableSkeleton from '../TableSkeleton'
 import { fechaHora, hoy, pesos } from '../format'
 import { ajustes, sections } from '../sections'
 import { toast } from '../toast'
+import { usePorPartes } from '../usePorPartes'
 
 type ProductoStock = {
   id: number
@@ -138,16 +140,16 @@ function FormulasPrecios() {
       <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
         Use <strong>compra</strong> para el precio de compra, y +, -, *, /. Al guardar se recalculan los precios de venta de todos los artículos, salvo los modificados manualmente.
       </Typography>
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
-        <TextField fullWidth required label="Precio de venta con tarjeta" value={tarjeta} onChange={(event) => setTarjeta(event.target.value)} />
-        <TextField fullWidth required label="Precio de venta con efectivo" value={efectivo} onChange={(event) => setEfectivo(event.target.value)} />
-        <Button type="submit" variant="contained" loading={save.isPending} disabled={!config.data} sx={{ flexShrink: 0 }}>Guardar</Button>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
+        <CampoTexto fullWidth required label="Precio de venta con tarjeta" value={tarjeta} onChange={(event) => setTarjeta(event.target.value)} />
+        <CampoTexto fullWidth required label="Precio de venta con efectivo" value={efectivo} onChange={(event) => setEfectivo(event.target.value)} />
+        <Button type="submit" variant="contained" loading={save.isPending} disabled={!config.data} sx={{ flexShrink: 0, minHeight: { md: 56 } }}>Guardar</Button>
       </Stack>
       {config.data && (
         <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
           {cotizacionDolar ? <>Dólar: <strong><Cambio>{pesos(cotizacionDolar)}</Cambio></strong>. </> : 'Todavía no se pudo obtener la cotización del dólar. '}
           Es el precio de venta del <MuiLink href="https://www.brou.com.uy/cotizaciones" target="_blank" rel="noreferrer">BROU</MuiLink>
-          {cotizacionActualizada && ` (${fechaHora(cotizacionActualizada)})`}, se actualiza solo y convierte a pesos los artículos en dólares.
+          {cotizacionActualizada && ` (${fechaHora(cotizacionActualizada)})`}.
         </Typography>
       )}
     </Paper>
@@ -162,6 +164,7 @@ function Resumen() {
   })
 
   const data = dashboard.data
+  const { visibles, mas } = usePorPartes(data?.alertasStock)
   // The articles that come in after the first load are highlighted too
   const [inicial, setInicial] = useState(data)
   if (!inicial && data) setInicial(data)
@@ -216,7 +219,7 @@ function Resumen() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {!data ? <TableSkeleton columns={4} /> : data.alertasStock.map((producto) => (
+                  {!data ? <TableSkeleton columns={4} /> : visibles?.map((producto) => (
                     <TableRow key={producto.id}>
                       <TableCell><Cambio nuevo={nuevo}>{producto.sku}</Cambio></TableCell>
                       <TableCell><MuiLink component={Link} to={rutaArticulo(producto.sku)} state={{ volver: '/' }}><Cambio nuevo={nuevo}>{producto.nombre}</Cambio></MuiLink></TableCell>
@@ -227,6 +230,7 @@ function Resumen() {
                 </TableBody>
               </Table>
             )}
+            {mas}
           </CardContent>
         </Card>
       </Stack>

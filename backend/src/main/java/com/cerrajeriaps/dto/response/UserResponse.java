@@ -17,4 +17,5 @@ public class UserResponse {
     private String email;
     private String pendingEmail;
     private boolean google;
+    private boolean admin;
 }

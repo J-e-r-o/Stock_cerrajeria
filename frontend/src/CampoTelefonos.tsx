@@ -3,6 +3,7 @@ import DeleteOutlined from '@mui/icons-material/DeleteOutlined'
 import { Autocomplete, Box, Button, IconButton, Link, TextField } from '@mui/material'
 import { useState } from 'react'
 import { aGuardar, legible, ordenar, PAISES, pegar, type Telefono } from './telefonos'
+import CampoTexto from './CampoTexto'
 
 /** Phone numbers, each with its country. A form reads them with getAll('telefonos'): the empty ones come as ''. */
 export default function CampoTelefonos({ defaultValue = [] }: { defaultValue?: string[] }) {
@@ -30,9 +31,10 @@ export default function CampoTelefonos({ defaultValue = [] }: { defaultValue?: s
               noOptionsText="No se encontró ninguno"
               renderInput={(params) => <TextField {...params} label="País" />}
             />
-            <TextField
+            <CampoTexto
               label="Número"
               type="tel"
+              limite={30}
               autoFocus={fila.key >= defaultValue.length}
               value={fila.texto}
               onChange={(event) => {

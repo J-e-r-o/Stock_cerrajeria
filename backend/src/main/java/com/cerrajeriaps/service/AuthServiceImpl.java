@@ -255,7 +255,7 @@ public class AuthServiceImpl implements AuthService {
         }
         NewPassword.Validator.rejectPersonal(request.getPassword(), request.getName(), request.getEmail());
         User user = User.builder().name(request.getName()).email(request.getEmail())
-                .password(passwordEncoder.encode(request.getPassword())).build();
+                .password(passwordEncoder.encode(request.getPassword())).admin(true).build();
         String token = UUID.randomUUID().toString();
         mailService.sendSetupConfirmation(user, token);
         pendingSetup = new PendingSetup(user, token, now);

@@ -1,9 +1,10 @@
-import { Alert, Button, Link, TextField } from '@mui/material'
+import { Alert, Button, Link } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import type { FormEvent } from 'react'
 import { Link as RouterLink } from 'react-router'
 import { api } from '../api'
 import AuthCard from '../AuthCard'
+import CampoTexto from '../CampoTexto'
 
 export default function Olvide() {
   const send = useMutation({
@@ -22,7 +23,7 @@ export default function Olvide() {
         <Alert severity="success">Si el email corresponde a un usuario, recibirá un correo para cambiar la contraseña.</Alert>
       ) : (
         <>
-          <TextField name="email" type="email" label="Email" autoComplete="username" required autoFocus fullWidth />
+          <CampoTexto name="email" type="email" label="Email" autoComplete="username" required autoFocus fullWidth />
           <Button type="submit" variant="contained" size="large" loading={send.isPending} fullWidth>Enviar correo</Button>
         </>
       )}

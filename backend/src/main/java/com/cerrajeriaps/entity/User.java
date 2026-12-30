@@ -53,6 +53,10 @@ public class User {
     @Column(name = "has_password", nullable = false)
     private boolean hasPassword = true;
 
+    /** Can add, change and delete the other users. The rest of the system is the same for everybody. */
+    @Column(nullable = false)
+    private boolean admin;
+
     /** Wrong passwords in a row. Only UserRepository changes it, so saving an old copy of the user does not reset it. */
     @Column(name = "failed_passwords", nullable = false, updatable = false)
     private int failedPasswords;

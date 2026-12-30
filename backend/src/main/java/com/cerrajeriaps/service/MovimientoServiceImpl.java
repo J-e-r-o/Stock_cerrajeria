@@ -1,15 +1,24 @@
 package com.cerrajeriaps.service;
 
+import com.cerrajeriaps.dto.request.MovimientoFiltro;
 import com.cerrajeriaps.dto.request.MovimientoLineaRequest;
 import com.cerrajeriaps.dto.request.MovimientoRequest;
 import com.cerrajeriaps.dto.response.MovimientoLineaResponse;
+import com.cerrajeriaps.dto.response.MovimientoPaginaResponse;
 import com.cerrajeriaps.dto.response.MovimientoResponse;
+import com.cerrajeriaps.dto.response.MovimientoUsuarioResponse;
 import com.cerrajeriaps.entity.*;
 import com.cerrajeriaps.exception.UserNotFoundException;
 import com.cerrajeriaps.repository.*;
 import com.cerrajeriaps.service.interfaces.MovimientoService;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Subquery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,13 +26,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class MovimientoServiceImpl implements MovimientoService {
     private static final Logger log = LoggerFactory.getLogger(MovimientoServiceImpl.class);
+    private static final int POR_PAGINA = 50;
     private final MovimientoRepository movimientoRepository;
     private final MovimientoLineaRepository lineaRepository;
     private final ArticuloRepository articuloRepository;
@@ -246,6 +259,10 @@ public class MovimientoServiceImpl implements MovimientoService {
     public MovimientoResponse findById(Long id) {
         Movimiento movimiento = movimientoRepository.findById(id)
                 .orElseThrow(() -> notFound("Movimiento no encontrado"));
+        return toResponse(movimiento, lineaRepository.findByMovimiento_Id(id));
+    }
+
+    private MovimientoResponse toResponse(Movimiento movimiento, List<MovimientoLinea> lineas) {
         MovimientoResponse response = new MovimientoResponse();
         response.setId(movimiento.getId());
         response.setFecha(movimiento.getFecha());
@@ -260,14 +277,57 @@ public class MovimientoServiceImpl implements MovimientoService {
         response.setCotizacionDolar(movimiento.getCotizacionDolar());
         response.setUsuarioNombre(movimiento.getUsuarioNombre());
         response.setUsuarioEmail(movimiento.getUsuarioEmail());
-        response.setLineas(lineaRepository.findByMovimiento_Id(id).stream().map(this::toLineaResponse).toList());
+        response.setLineas(lineas.stream().map(this::toLineaResponse).toList());
         return response;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<MovimientoResponse> findAll() {
-        return movimientoRepository.findAll().stream().map(m -> findById(m.getId())).toList();
+    public MovimientoPaginaResponse findPage(MovimientoFiltro filtro) {
+        Page<Movimiento> pagina = movimientoRepository.findAll(matching(filtro),
+                PageRequest.of(filtro.getPagina(), POR_PAGINA, Sort.by(Sort.Direction.DESC, "fecha", "id")));
+        // All together: one query for each movement would be slow
+        Map<Long, List<MovimientoLinea>> lineas = lineaRepository
+                .findByMovimiento_IdInOrderById(pagina.map(Movimiento::getId).getContent()).stream()
+                .collect(Collectors.groupingBy(linea -> linea.getMovimiento().getId()));
+        return new MovimientoPaginaResponse(
+                pagina.map(m -> toResponse(m, lineas.getOrDefault(m.getId(), List.of()))).getContent(), pagina.getTotalElements());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MovimientoUsuarioResponse> findUsuarios() {
+        return movimientoRepository.findUsuarios();
+    }
+
+    private static Specification<Movimiento> matching(MovimientoFiltro filtro) {
+        return (movimiento, query, cb) -> {
+            List<Predicate> all = new ArrayList<>();
+            if (filtro.getDesde() != null) all.add(cb.greaterThanOrEqualTo(movimiento.get("fecha"), filtro.getDesde()));
+            if (filtro.getHasta() != null) all.add(cb.lessThan(movimiento.get("fecha"), filtro.getHasta()));
+            if (filtro.getTipo() != null) all.add(cb.equal(movimiento.get("tipo"), filtro.getTipo()));
+            if (filtro.getFormaPago() != null) all.add(cb.equal(movimiento.get("formaPago"), filtro.getFormaPago()));
+            if (filtro.getCanal() != null) all.add(cb.equal(movimiento.get("canal"), filtro.getCanal()));
+            if (filtro.getUsuario() != null) {
+                all.add(cb.equal(cb.coalesce(movimiento.get("usuarioEmail"), movimiento.get("usuarioNombre")), filtro.getUsuario()));
+            }
+            if (filtro.getCliente() != null) all.add(cb.equal(movimiento.get("cliente").get("id"), filtro.getCliente()));
+            if (filtro.getAlmacen() != null) {
+                all.add(cb.or(cb.equal(movimiento.get("almacenOrigen").get("id"), filtro.getAlmacen()),
+                        cb.equal(movimiento.get("almacenDestino").get("id"), filtro.getAlmacen())));
+            }
+            boolean articulos = filtro.getArticulo() != null && !filtro.getArticulo().isEmpty();
+            if (articulos || filtro.getProveedor() != null) {
+                // The product and its supplier, in the same line
+                Subquery<Long> lineas = query.subquery(Long.class);
+                var linea = lineas.from(MovimientoLinea.class);
+                List<Predicate> both = new ArrayList<>();
+                if (articulos) both.add(linea.get("articulo").get("id").in(filtro.getArticulo()));
+                if (filtro.getProveedor() != null) both.add(cb.equal(linea.get("proveedor").get("id"), filtro.getProveedor()));
+                all.add(movimiento.get("id").in(lineas.select(linea.get("movimiento").get("id")).where(both.toArray(Predicate[]::new))));
+            }
+            return cb.and(all.toArray(Predicate[]::new));
+        };
     }
 
     private MovimientoLineaResponse toLineaResponse(MovimientoLinea linea) {

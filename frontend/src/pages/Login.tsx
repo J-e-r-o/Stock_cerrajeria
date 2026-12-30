@@ -1,10 +1,11 @@
-import { Alert, Box, Button, Link, TextField } from '@mui/material'
+import { Alert, Box, Button, Link } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link as RouterLink, Navigate, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import AuthCard from '../AuthCard'
 import { getSession, login, saveSession, type Session } from '../auth'
+import CampoTexto from '../CampoTexto'
 import GoogleOption from '../GoogleOption'
 import PasswordToggle from '../PasswordToggle'
 import { useSetup } from '../useSetup'
@@ -50,7 +51,7 @@ export default function Login() {
       {accountCreated && !error && <Alert severity="success">Email confirmado. Ya puede ingresar.</Alert>}
       {error && <Alert severity="error">{error.message}</Alert>}
 
-      <TextField
+      <CampoTexto
         id="email"
         name="email"
         type="email"
@@ -60,7 +61,7 @@ export default function Login() {
         autoFocus
         fullWidth
       />
-      <TextField
+      <CampoTexto
         id="password"
         name="password"
         type={showPassword ? 'text' : 'password'}

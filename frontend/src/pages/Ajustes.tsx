@@ -1,6 +1,6 @@
 import {
   Avatar, Box, Button, Chip, DialogActions, DialogContent, DialogTitle,
-  Divider, Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Divider, Paper, Stack, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material'
 import AlternateEmail from '@mui/icons-material/AlternateEmail'
 import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined'
@@ -13,6 +13,7 @@ import { useCallback, useRef, useState, type FormEvent, type ReactNode } from 'r
 import { useOutletContext } from 'react-router'
 import { version } from '../../package.json'
 import { api } from '../api'
+import CampoTexto from '../CampoTexto'
 import FormDialog from '../FormDialog'
 import PageHeader from '../PageHeader'
 import { getSession, saveSession, type Session } from '../auth'
@@ -82,9 +83,9 @@ export default function Ajustes() {
           </Stack>
           <Divider />
           <Box component="form" onSubmit={submit} sx={{ p: 3 }}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
-              <TextField label="Nombre" required fullWidth autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
-              <Button type="submit" variant="contained" loading={save.isPending} disabled={!name.trim() || name === savedName}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'flex-start' } }}>
+              <CampoTexto label="Nombre" required fullWidth autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+              <Button type="submit" variant="contained" loading={save.isPending} disabled={!name.trim() || name === savedName} sx={{ minHeight: { sm: 56 } }}>
                 Guardar
               </Button>
             </Stack>
@@ -243,7 +244,7 @@ function EmailForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () =>
       <DialogTitle>Cambiar email</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField name="email" label="Email nuevo" type="email" required autoFocus autoComplete="email" helperText="Se enviará un correo a esa dirección para confirmarlo." />
+          <CampoTexto name="email" label="Email nuevo" type="email" required autoFocus autoComplete="email" helperText="Se enviará un correo a esa dirección para confirmarlo." />
           {conGoogle
             ? <ConfirmarConGoogle loading={save.isPending} onCredential={enviar} />
             : <ContrasenaActual />}
@@ -260,7 +261,7 @@ function EmailForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () =>
 function ContrasenaActual({ autoFocus }: { autoFocus?: boolean }) {
   const [show, setShow] = useState(false)
   return (
-    <TextField
+    <CampoTexto
       name="currentPassword"
       label="Contraseña actual"
       type={show ? 'text' : 'password'}

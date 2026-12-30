@@ -1,6 +1,8 @@
 import AddOutlined from '@mui/icons-material/AddOutlined'
 import { Autocomplete, Link, TextField, type SxProps, type Theme } from '@mui/material'
 import { useState, type ReactNode } from 'react'
+import { LIMITE } from './CampoTexto'
+import { POR_PAGINA } from './usePorPartes'
 
 type Opcion = { id: number; nombre: string; sku?: string }
 
@@ -40,6 +42,8 @@ export default function Buscador({
   sx?: SxProps<Theme>
 }) {
   const [propias, setPropias] = useState(defaultValue)
+  // Of a long list only draws the first ones, and more when scrolling down
+  const [cuantas, setCuantas] = useState(POR_PAGINA)
   const ids = value ?? propias
   const elegidas = ids.flatMap((id) => options?.find((opcion) => opcion.id === id) ?? [])
 
@@ -65,9 +69,14 @@ export default function Buscador({
           // The disabled ones only when nothing else matches: they exist, so it must not offer to add them again
           const visibles = parecidas.filter(({ id }) => !ocultas?.ids.includes(id))
           const elegibles = visibles.filter(({ id }) => !deshabilitadas.includes(id))
-          if (elegibles.length) return elegibles
-          return parecidas.length || !agregar || !options ? visibles : [{ id: AGREGAR, nombre: inputValue.trim() }]
+          if (elegibles.length) return elegibles.slice(0, cuantas)
+          return parecidas.length || !agregar || !options ? visibles.slice(0, cuantas) : [{ id: AGREGAR, nombre: inputValue.trim() }]
         }}
+        onInputChange={() => setCuantas(POR_PAGINA)}
+        onClose={() => setCuantas(POR_PAGINA)}
+        slotProps={{ listbox: { onScroll: ({ currentTarget: { scrollTop, clientHeight, scrollHeight } }) => {
+          if (scrollTop + clientHeight > scrollHeight - 200) setCuantas(cuantas + POR_PAGINA)
+        } } }}
         renderOption={({ key, ...props }, opcion) => (
           <li key={key} {...props}>
             {opcion.id === AGREGAR
@@ -90,7 +99,7 @@ export default function Buscador({
             error={error}
             // With several, the text is empty again after choosing one
             required={required && !(multiple && ids.length)}
-            slotProps={{ ...params.slotProps, inputLabel: { ...params.slotProps.inputLabel, required } }}
+            slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, maxLength: LIMITE }, inputLabel: { ...params.slotProps.inputLabel, required } }}
             helperText={agregar && options?.length === 0
               ? <>Todavía no hay. <Link component="button" type="button" onClick={() => agregar.ir('')}>Agregar {agregar.texto}</Link></>
               : helperText}
