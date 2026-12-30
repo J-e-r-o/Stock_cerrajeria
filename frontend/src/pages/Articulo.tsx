@@ -92,7 +92,10 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
   // The last one that was not empty, to know if the sale prices came from it
   const compraAnterior = useRef(precioCompra)
   const calcular = (formula: string | undefined, compra: string | number) =>
-    formula && compra !== '' ? calcularFormula(formula, Number(compra)) : null
+    formula && compra !== '' ? (() => {
+      const resultado = calcularFormula(formula, Number(compra))
+      return resultado === null || moneda === 'dolares' ? resultado : Math.round(resultado)
+    })() : null
   /** What a price in dollars is in pesos */
   const equivale = (precio: string | number) => {
     const valor = moneda === 'dolares' && precio !== '' ? enPesos(Number(precio), moneda, cotizacion) : undefined
@@ -150,7 +153,6 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
       ultimoPrecioCompra: precioCompra === '' ? null : Number(precioCompra),
       moneda,
       stockMinimo: number('stockMinimo'),
-      estado: text('estado'),
       ...(!articulo && {
         almacenInicialId: number('almacenInicialId'),
         stockInicial: number('stockInicial'),
@@ -218,9 +220,6 @@ function Formulario({ articulo, volver, estado, children }: { articulo?: Articul
           <Box sx={dosColumnas}>
             <TextField name="descripcion" slotProps={{ htmlInput: { maxLength: 255 } }} label="Descripción (opcional)" multiline defaultValue={valor('descripcion', articulo?.descripcion)} sx={{ gridColumn: '1 / -1' }} />
             <CampoImagen name="imagenUrl" defaultValue={String(valor('imagenUrl', articulo?.imagenUrl))} />
-            <TextField name="estado" label="Estado" select required defaultValue={valor('estado', articulo?.estado ?? 'activo')}>
-              <MenuItem value="activo">Activo</MenuItem><MenuItem value="inactivo">Inactivo</MenuItem>
-            </TextField>
           </Box>
         </Tarjeta>
       </Stack>

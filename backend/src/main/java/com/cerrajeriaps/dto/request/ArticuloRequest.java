@@ -39,8 +39,6 @@ public class ArticuloRequest {
     @NotNull
     @PositiveOrZero
     private Integer stockMinimo;
-    @NotBlank
-    @Size(max = 50)
     private String estado;
     private Long almacenInicialId;
     private Integer stockInicial;

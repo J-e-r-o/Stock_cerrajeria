@@ -3,6 +3,7 @@ import {
   Button,
   Chip,
   Link,
+  Pagination,
   Paper,
   Skeleton,
   Stack,
@@ -16,7 +17,7 @@ import {
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined'
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined'
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
 import { api } from '../api'
 import { rutaArticulo } from '../articulos'
@@ -41,8 +42,12 @@ type SugerenciaCompra = {
   nombre: string
   proveedor: string
   plazoEntregaDias: number
+  demandaDiaria: number
+  puntoReposicion: number
+  stockObjetivo: number
   stockActual: number
   cantidadComprar: number
+  diasFrecuenciaEstimada: number
 }
 
 type Columna = { label: string; align?: 'right'; value: (item: SugerenciaCompra) => ReactNode }
@@ -59,8 +64,11 @@ const COLUMNAS: Columna[] = [
   { label: 'Comprar', align: 'right', value: (item) => <strong>{item.cantidadComprar}</strong> },
   { label: 'Demora (días)', align: 'right', value: (item) => item.plazoEntregaDias },
 ]
+const POR_PAGINA = 10
 
 export default function Reposicion() {
+  const [paginaAlertas, setPaginaAlertas] = useState(1)
+  const [paginaSugerencias, setPaginaSugerencias] = useState(1)
   const alertas = useQuery({
     queryKey: ['reposicion'],
     queryFn: () => api<AlertaReposicion[]>('/api/v1/reposicion'),
@@ -72,11 +80,19 @@ export default function Reposicion() {
 
   function descargarCsv() {
     const rows = [
-      ['SKU', 'Artículo', 'Marca', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad sugerida'],
+      ['Tipo', 'SKU', 'Artículo', 'Marca', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad para mínimo',
+        'Proveedor', 'Demanda diaria', 'Plazo (días)', 'Punto de reposición', 'Stock objetivo', 'Comprar', 'Frecuencia estimada (días)'],
       ...(alertas.data ?? []).map((item) => [
-        item.sku, item.nombre, item.marca ?? '',
+        'Alerta', item.sku, item.nombre, item.marca ?? '',
         item.tipo === 'SIN_STOCK' ? 'Sin stock' : 'Stock bajo',
         item.stock, item.stockMinimo, item.cantidadSugerida,
+        '', '', '', '', '', '', '',
+      ]),
+      ...(sugerencias.data ?? []).map((item) => [
+        'Compra sugerida', item.sku, item.nombre, '',
+        '', item.stockActual, '', '',
+        item.proveedor, item.demandaDiaria, item.plazoEntregaDias, item.puntoReposicion,
+        item.stockObjetivo, item.cantidadComprar, item.diasFrecuenciaEstimada,
       ]),
     ]
     const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
@@ -94,6 +110,10 @@ export default function Reposicion() {
 
   const sinStock = alertas.data?.filter((item) => item.tipo === 'SIN_STOCK').length
   const stockBajo = alertas.data?.filter((item) => item.tipo === 'STOCK_BAJO').length
+  const paginasAlertas = Math.max(1, Math.ceil((alertas.data?.length ?? 0) / POR_PAGINA))
+  const paginasSugerencias = Math.max(1, Math.ceil((sugerencias.data?.length ?? 0) / POR_PAGINA))
+  const alertasPagina = alertas.data?.slice((Math.min(paginaAlertas, paginasAlertas) - 1) * POR_PAGINA, Math.min(paginaAlertas, paginasAlertas) * POR_PAGINA)
+  const sugerenciasPagina = sugerencias.data?.slice((Math.min(paginaSugerencias, paginasSugerencias) - 1) * POR_PAGINA, Math.min(paginaSugerencias, paginasSugerencias) * POR_PAGINA)
 
   return (
     <>
@@ -131,7 +151,7 @@ export default function Reposicion() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {!alertas.data ? <TableSkeleton columns={7} height={24} /> : alertas.data.map((item) => (
+            {!alertas.data ? <TableSkeleton columns={7} height={24} /> : alertasPagina?.map((item) => (
               <TableRow key={item.articuloId}>
                 <TableCell data-label="Estado">
                   <Chip
@@ -154,6 +174,11 @@ export default function Reposicion() {
           </TableBody>
         </Table>
       </Paper>
+      {(alertas.data?.length ?? 0) > POR_PAGINA && (
+        <Stack sx={{ alignItems: 'center', mt: 2 }}>
+          <Pagination count={paginasAlertas} page={Math.min(paginaAlertas, paginasAlertas)} onChange={(_, value) => setPaginaAlertas(value)} />
+        </Stack>
+      )}
 
       <Typography variant="h5" component="h2" sx={{ mt: 4, mb: 2 }}>Compras sugeridas</Typography>
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
@@ -164,7 +189,7 @@ export default function Reposicion() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {!sugerencias.data ? <TableSkeleton columns={COLUMNAS.length} height={23} /> : sugerencias.data.map((item) => (
+            {!sugerencias.data ? <TableSkeleton columns={COLUMNAS.length} height={23} /> : sugerenciasPagina?.map((item) => (
               <TableRow key={item.articuloId}>
                 {COLUMNAS.map(({ label, align, value }) => (
                   <TableCell key={label} data-label={label} align={align}>{value(item)}</TableCell>
@@ -177,6 +202,11 @@ export default function Reposicion() {
           </TableBody>
         </Table>
       </Paper>
+      {(sugerencias.data?.length ?? 0) > POR_PAGINA && (
+        <Stack sx={{ alignItems: 'center', mt: 2 }}>
+          <Pagination count={paginasSugerencias} page={Math.min(paginaSugerencias, paginasSugerencias)} onChange={(_, value) => setPaginaSugerencias(value)} />
+        </Stack>
+      )}
     </>
   )
 }

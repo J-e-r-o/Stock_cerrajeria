@@ -78,11 +78,11 @@ public class PriceFormulaService {
             BigDecimal compra = articulo.getUltimoPrecioCompra();
             if (compra == null) continue;
             try {
-                if (followsFormula(tarjetaAnterior, compra, articulo.getPrecioVentaTarjeta())) {
-                    articulo.setPrecioVentaTarjeta(evaluate(formulaTarjeta, compra));
+                if (followsFormula(tarjetaAnterior, compra, articulo.getPrecioVentaTarjeta(), articulo)) {
+                    articulo.setPrecioVentaTarjeta(salePrice(formulaTarjeta, compra, articulo));
                 }
-                if (followsFormula(efectivoAnterior, compra, articulo.getPrecioVentaEfectivo())) {
-                    articulo.setPrecioVentaEfectivo(evaluate(formulaEfectivo, compra));
+                if (followsFormula(efectivoAnterior, compra, articulo.getPrecioVentaEfectivo(), articulo)) {
+                    articulo.setPrecioVentaEfectivo(salePrice(formulaEfectivo, compra, articulo));
                 }
             } catch (ResponseStatusException exception) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La fórmula no da un precio válido para "
@@ -105,21 +105,26 @@ public class PriceFormulaService {
         BigDecimal anterior = articulo.getUltimoPrecioCompra();
         String tarjeta = formulaTarjeta();
         String efectivo = formulaEfectivo();
-        if (followsFormula(tarjeta, anterior, articulo.getPrecioVentaTarjeta())) {
-            articulo.setPrecioVentaTarjeta(evaluate(tarjeta, precioCompra));
+        if (followsFormula(tarjeta, anterior, articulo.getPrecioVentaTarjeta(), articulo)) {
+            articulo.setPrecioVentaTarjeta(salePrice(tarjeta, precioCompra, articulo));
         }
-        if (followsFormula(efectivo, anterior, articulo.getPrecioVentaEfectivo())) {
-            articulo.setPrecioVentaEfectivo(evaluate(efectivo, precioCompra));
+        if (followsFormula(efectivo, anterior, articulo.getPrecioVentaEfectivo(), articulo)) {
+            articulo.setPrecioVentaEfectivo(salePrice(efectivo, precioCompra, articulo));
         }
         articulo.setUltimoPrecioCompra(precioCompra);
     }
 
+    private BigDecimal salePrice(String formula, BigDecimal compra, Articulo articulo) {
+        BigDecimal precio = evaluate(formula, compra);
+        return articulo.enDolares() ? precio : precio.setScale(0, RoundingMode.HALF_UP);
+    }
+
     // One cent of margin: the browser calculates it too, and may round the other way
-    private boolean followsFormula(String formula, BigDecimal precioCompra, BigDecimal precioVenta) {
+    private boolean followsFormula(String formula, BigDecimal precioCompra, BigDecimal precioVenta, Articulo articulo) {
         if (precioVenta == null) return true;
         if (precioCompra == null) return false;
         try {
-            return evaluate(formula, precioCompra).subtract(precioVenta).abs().compareTo(new BigDecimal("0.01")) <= 0;
+            return salePrice(formula, precioCompra, articulo).subtract(precioVenta).abs().compareTo(new BigDecimal("0.01")) <= 0;
         } catch (ResponseStatusException exception) {
             // The formula gives nothing valid for this cost, so the price was not calculated with it
             return false;
