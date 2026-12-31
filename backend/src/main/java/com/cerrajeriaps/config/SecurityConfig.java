@@ -1,6 +1,7 @@
 package com.cerrajeriaps.config;
 
 import com.cerrajeriaps.repository.UserRepository;
+import com.cerrajeriaps.service.MailServiceImpl;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
@@ -32,6 +33,7 @@ import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** <a href="https://www.kindsonthegenius.com/how-to-authenticate-from-react-to-spring-boot/">...</a> **/
 @Configuration
@@ -39,8 +41,17 @@ import java.util.Map;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    @Value("${app.web-url:localhost}")
-    String WEB_URL;
+    private final List<String> allowedOrigins;
+
+    public SecurityConfig(@Value("${app.web-url}") String webUrl, @Value("${app.web-port}") int webPort,
+                          @Value("${app.dev-origins:}") List<String> devOrigins) {
+        allowedOrigins = Stream.concat(Stream.of(MailServiceImpl.publicUrl(webUrl, webPort)), devOrigins.stream()).toList();
+    }
+
+    /** The address of the frontend, and in dev also any port of localhost. */
+    String[] allowedOrigins() {
+        return allowedOrigins.toArray(String[]::new);
+    }
 
     @Bean
     @Order(1)
@@ -96,6 +107,8 @@ public class SecurityConfig {
                         // The default handler goes through /error, which would answer 401
                         .accessDeniedHandler((request, response, ex) -> response.setStatus(HttpStatus.FORBIDDEN.value())))
                 .csrf(AbstractHttpConfigurer::disable)
+                // As in nginx: the other subdomains may not have HTTPS
+                .headers(headers -> headers.httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(false)))
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
@@ -140,7 +153,7 @@ public class SecurityConfig {
                         .authorities(user.isAdmin() ? new String[]{"USER", "ADMIN"} : new String[]{"USER"})
                         .build()
                 )
-                .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 
 
@@ -162,12 +175,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
 
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of(
-                "http://localhost:*",
-                "http://127.0.0.1:*",
-                "https://"+WEB_URL,
-                "http://"+WEB_URL
-        ));
+        configuration.setAllowedOriginPatterns(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowCredentials(true);
         configuration.addAllowedHeader("*");

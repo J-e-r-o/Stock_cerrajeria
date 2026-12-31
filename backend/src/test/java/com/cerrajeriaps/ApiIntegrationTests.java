@@ -594,7 +594,9 @@ class ApiIntegrationTests {
                 """.formatted(email), 201);
         String token = login(email, "clave-larga-vieja");
 
-        assertTrue(updateMe(token, "{\"name\":\"Despues\"}", 200).contains("Despues"));
+        String renamed = updateMe(token, "{\"name\":\"Despues\"}", 200);
+        // Without a new token: a stolen session could renew itself forever
+        assertTrue(renamed.contains("Despues") && renamed.contains("\"token\":null"), renamed);
         login(email, "clave-larga-vieja");
 
         updateMe(token, "{\"name\":\" \"}", 400);
@@ -841,7 +843,7 @@ class ApiIntegrationTests {
         String first = login("api@test.local", "test-password");
         createUser(first, "{\"name\":\"Personal\",\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(staff), 201);
         String token = login(staff, "clave-larga-de-ana");
-        String create = "{\"name\":\"Otro\",\"email\":\"%s\",\"password\":\"clave-larga-de-otro\",\"admin\":true}".formatted(other);
+        String create = "{\"name\":\"Otro\",\"email\":\"%s\",\"password\":\"clave-larga-de-otro\",\"admin\":true,\"currentPassword\":\"clave-larga-de-ana\"}".formatted(other);
 
         // Staff sees the list and changes its own data, and nothing else
         assertTrue(getBody("Bearer " + token, "/api/v1/user").contains(staff));
@@ -854,11 +856,15 @@ class ApiIntegrationTests {
         assertFalse(userRepository.findByEmail(staff).orElseThrow().isAdmin());
 
         // With the same session: it is read in every request
-        updateUser(first, userUrl(staff), "{\"admin\":true}", 200);
+        updateUser(first, userUrl(staff), "{\"admin\":true}", 400);
+        updateUser(first, userUrl(staff), "{\"admin\":true,\"currentPassword\":\"mala\"}", 400);
+        assertFalse(userRepository.findByEmail(staff).orElseThrow().isAdmin());
+        updateUser(first, userUrl(staff), "{\"admin\":true,\"currentPassword\":\"test-password\"}", 200);
+        createUser(token, create.replace("clave-larga-de-ana", "mala"), 400);
         createUser(token, create, 201);
         assertTrue(userRepository.findByEmail(other).orElseThrow().isAdmin());
         String url = userUrl(other);
-        updateUser(token, url, "{\"email\":\"api@test.local\"}", 400);
+        updateUser(token, url, "{\"email\":\"api@test.local\",\"currentPassword\":\"clave-larga-de-ana\"}", 400);
         updateUser(token, url, "{\"name\":\"Cambiado\"}", 200);
         assertTrue(userRepository.findByEmail(other).orElseThrow().isAdmin());
         // Neither the password of another user nor the own one without the current password
@@ -871,8 +877,54 @@ class ApiIntegrationTests {
         updateUser(token, url, "{\"name\":\"Nadie\"}", 404);
 
         updateUser(token, userUrl(staff), "{\"admin\":false}", 409);
-        updateUser(first, userUrl(staff), "{\"admin\":false}", 200);
+        updateUser(first, userUrl(staff), "{\"admin\":false,\"currentPassword\":\"test-password\"}", 200);
         createUser(token, create, 403);
+    }
+
+    @Test
+    void adminConfirmsToChangeAnEmailAndThePreviousOneIsTold() throws Exception {
+        String email = "aviso-" + System.nanoTime() + "@test.local";
+        String admin = login("api@test.local", "test-password");
+        createUser(admin, "{\"name\":\"Ana\",\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(email), 201);
+        String change = "{\"email\":\"%s\"%s}";
+
+        updateUser(admin, userUrl(email), change.formatted("nuevo-" + email, ""), 400);
+        // Nor its own, which would skip Ajustes
+        updateUser(admin, userUrl("api@test.local"), change.formatted("robado@test.local", ""), 400);
+        assertTrue(userRepository.existsByEmail(email) && userRepository.existsByEmail("api@test.local"));
+
+        updateUser(admin, userUrl(email), change.formatted("nuevo-" + email, ",\"currentPassword\":\"test-password\""), 200);
+        login("nuevo-" + email, "clave-larga-de-ana");
+        MimeMessage mail = mails(1).getFirst();
+        assertEquals(email, mail.getAllRecipients()[0].toString());
+        assertFalse(html(mail).contains("nuevo-") || html(mail).contains("{{"));
+    }
+
+    @Test
+    void onlyAdminsAndItsOwnerSeeAPendingEmail() throws Exception {
+        String id = System.nanoTime() + "@test.local";
+        String admin = login("api@test.local", "test-password");
+        for (String name : List.of("uno-", "dos-")) {
+            createUser(admin, "{\"name\":\"Ana\",\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(name + id), 201);
+        }
+        String owner = login("uno-" + id, "clave-larga-de-ana");
+        updateMe(owner, "{\"email\":\"pendiente-%s\",\"currentPassword\":\"clave-larga-de-ana\"}".formatted(id), 200);
+
+        assertTrue(getBody("Bearer " + owner, "/api/v1/user").contains("pendiente-" + id));
+        assertTrue(getBody("Bearer " + admin, "/api/v1/user").contains("pendiente-" + id));
+        assertFalse(getBody("Bearer " + login("dos-" + id, "clave-larga-de-ana"), "/api/v1/user").contains("pendiente-" + id));
+    }
+
+    @Test
+    void imageAddressesAndFormulasAreChecked() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        String articulo = "{\"sku\":\"IMG-" + System.nanoTime() + "-%s\",\"nombre\":\"X\",\"stockMinimo\":0,\"estado\":\"activo\",\"stockInicial\":0,\"imagenUrl\":\"%s\"}";
+        for (String mala : List.of("javascript:x", "data:image/png;base64,AA", "//otro.test/a.png", "/api/v1/user", "https://a b")) {
+            String error = postJson(token, "/api/v1/articulos", articulo.formatted("M", mala), 400);
+            assertTrue(error.contains("imagenUrl"), error);
+        }
+        String larga = "compra" + " + 1".repeat(70);
+        putFormulas(token, "{\"formulaTarjeta\":\"" + larga + "\",\"formulaEfectivo\":\"compra\"}", 400);
     }
 
     @Test
@@ -944,6 +996,11 @@ class ApiIntegrationTests {
             failedLogin(each, 429);
         }
         postAuth("login", "{\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(email), 429);
+        // Who fails does not block the login from another place
+        mvc.perform(post("/api/v1/auth/login").with(request -> { request.setRemoteAddr("203.0.113.7"); return request; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(email)))
+                .andExpect(status().isOk());
         login("api@test.local", "test-password");
     }
 
@@ -978,7 +1035,11 @@ class ApiIntegrationTests {
                 .andReturn().getResponse().getContentAsString();
     }
 
+    /** Confirms with the password of api@test.local, unless the body has another one. */
     private void createUser(String token, String body, int expectedStatus) throws Exception {
+        if (!body.contains("currentPassword")) {
+            body = body.replaceFirst("\\{", "{\"currentPassword\":\"test-password\",");
+        }
         mvc.perform(post("/api/v1/user/create")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)

@@ -14,17 +14,19 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final JwtChannelInterceptor jwtChannelInterceptor;
     private final TaskScheduler messageBrokerTaskScheduler;
+    private final SecurityConfig securityConfig;
 
     // Lazy: the scheduler is created by the same broker configuration this class customizes
-    public WebSocketConfig(JwtChannelInterceptor jwtChannelInterceptor, @Lazy TaskScheduler messageBrokerTaskScheduler) {
+    public WebSocketConfig(JwtChannelInterceptor jwtChannelInterceptor, @Lazy TaskScheduler messageBrokerTaskScheduler,
+                           SecurityConfig securityConfig) {
         this.jwtChannelInterceptor = jwtChannelInterceptor;
         this.messageBrokerTaskScheduler = messageBrokerTaskScheduler;
+        this.securityConfig = securityConfig;
     }
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        // The CORS filter of SecurityConfig already rejects other origins
-        registry.addEndpoint("/ws").setAllowedOriginPatterns("*");
+        registry.addEndpoint("/ws").setAllowedOriginPatterns(securityConfig.allowedOrigins());
     }
 
     @Override

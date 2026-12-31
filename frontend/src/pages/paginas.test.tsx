@@ -529,8 +529,19 @@ test('solo un administrador ve cómo cambiar a los usuarios', async () => {
     expect(screen.getByRole('alert').textContent).toContain('Los administradores pueden agregar')
     await elegir(/Tipo/, 'Personal')
     expect(screen.queryByRole('alert')).toBeNull()
+    // Only the name changes without the password
+    escribir(/^Contraseña actual/, 'mi clave')
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(await enviado('/api/v1/user/b')).toEqual({ name: 'Beto', email: 'beto@test.local', admin: false })
+    expect(await enviado('/api/v1/user/b')).toEqual({ name: 'Beto', email: 'beto@test.local', admin: false, currentPassword: 'mi clave' })
+
+    cleanup()
+    pedidos.length = 0
+    abrir(<Personal />, '/personal')
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Beto' }))
+    expect(screen.queryByLabelText(/^Contraseña actual/)).toBeNull()
+    escribir(/^Nombre/, 'Alberto')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await enviado('/api/v1/user/b')).toEqual({ name: 'Alberto', email: 'beto@test.local', admin: true })
   } finally {
     delete respuestas[URL]
   }

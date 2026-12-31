@@ -9,7 +9,7 @@ import com.cerrajeriaps.dto.response.TokenResponse;
 import jakarta.servlet.http.HttpServletRequest;
 
 public interface AuthService {
-    LoginResponse login(LoginRequest request);
+    LoginResponse login(LoginRequest request, String ip);
 
     /** Only for users who connected that Google account before. */
     LoginResponse loginWithGoogle(String credential);

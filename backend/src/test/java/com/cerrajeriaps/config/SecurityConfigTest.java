@@ -12,8 +12,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -52,6 +54,12 @@ class SecurityConfigTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/v1/user/" + UUID.randomUUID()).header("Authorization", "Bearer "))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void onlyTheFrontendIsAllowedInProd() {
+        assertArrayEquals(new String[]{"https://cerrajeria.com"}, new SecurityConfig("cerrajeria.com", 3000, List.of()).allowedOrigins());
+        assertArrayEquals(new String[]{"http://localhost:3000"}, new SecurityConfig("localhost", 3000, List.of()).allowedOrigins());
     }
 
     @Test

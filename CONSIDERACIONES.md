@@ -65,8 +65,8 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 - Todo pide sesión, menos ingresar, verificar el token, recuperar la contraseña y crear el primer usuario.
 - El primer usuario, si no hay ninguno: en `dev` se crea al arrancar con `ADMIN_EMAIL`/`ADMIN_PASSWORD`; en `prod` se carga desde el frontend y se crea al confirmar el email. Hace falta abrir un enlace con un código que el backend imprime en sus logs al arrancar, así que solo lo puede hacer quien tiene acceso al servidor.
-- Hay dos tipos de usuario: **administrador** y **personal**. Solo los administradores pueden invitar, editar y borrar a otros usuarios, o desconectar su Google. Todo lo demás es igual para los dos, y el personal ve la lista sin poder cambiarla. El primer usuario es administrador, y los que ya existían antes de la migración V13 también. Nadie se puede borrar a sí mismo ni dejar de ser administrador por su cuenta, así siempre queda al menos uno.
-- El login responde lo mismo si el email no existe o si la contraseña está mal. Después de 10 intentos con un email, lo bloquea 15 minutos.
+- Hay dos tipos de usuario: **administrador** y **personal**. Solo los administradores pueden invitar, editar y borrar a otros usuarios, o desconectar su Google. Todo lo demás es igual para los dos, y el personal ve la lista sin poder cambiarla. El primer usuario es administrador, y los que ya existían antes de la migración V13 también. Para crear un usuario, o cambiar el email o el tipo de otro, el administrador confirma con su propia contraseña (o con Google, si no tiene). Al cambiarle el email a alguien, se avisa a la dirección anterior. Nadie se puede borrar a sí mismo ni dejar de ser administrador por su cuenta, así siempre queda al menos uno.
+- El login responde lo mismo si el email no existe o si la contraseña está mal. Después de 10 intentos con un email desde una misma IP, los de esa IP se bloquean 15 minutos.
 - **Contraseñas:** siguen la guía de Estados Unidos ([NIST SP 800-63B, revisión 4](https://pages.nist.gov/800-63-4/sp800-63b/authenticators/)):
   - Al menos 15 caracteres, que es lo que pide cuando no hay un segundo factor. Valen espacios, acentos y emojis. No se exigen mayúsculas, números ni símbolos, ni cambiarla cada tanto: la guía lo prohíbe.
   - No pueden ser de las más usadas (`contrasenas-comunes.txt`), ni el nombre o el email de la persona, ni el nombre del local, aunque se les agreguen números.
@@ -77,14 +77,14 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 - **Google:** se puede conectar cualquier cuenta, aunque el email sea otro, pero cada una sirve para un solo usuario. Para conectar o desconectar se pide la contraseña. Con una cuenta sin conectar no se puede entrar.
 - **Usuarios sin contraseña:** quien acepta la invitación con Google no tiene una. Puede crearla en Ajustes, y hasta entonces no puede desconectar Google. Si pierde esa cuenta, o se la desconectan desde Personal, entra con "¿Olvidó su contraseña?". El primer usuario siempre se crea con contraseña.
 - Desde Personal se puede desconectar el Google de otro usuario. Conectar o desconectar cierra las demás sesiones de ese usuario.
-- La sesión dura 10 horas (`JWT_EXPIRATION_TIME`) y se guarda en `localStorage`. No hay refresh token.
+- La sesión dura 10 horas (`JWT_EXPIRATION_TIME`) y se guarda en `localStorage`. No hay refresh token: solo se entrega uno nuevo al ingresar, al cambiar la contraseña o al conectar o desconectar Google. Cerrar sesión lo borra del navegador, pero el token sirve hasta que vence.
 
 ### 1.5 Correos
 
 - **Primer usuario (`prod`):** el enlace vence a las 24 horas y se puede pedir uno por minuto; solo sirve el último. Los datos esperan en memoria: si el backend se reinicia antes de confirmar, hay que cargarlos de nuevo. Sin el envío de correos configurado no se puede crear.
 - **Invitación:** el usuario nuevo elige su contraseña, o entra con cualquier cuenta de Google, desde un enlace que vence a las 72 horas. Si el correo no sale, el usuario no se crea.
 - **Recuperar contraseña:** el enlace vence a los 30 minutos y se puede pedir uno por minuto.
-- **Cambio de email (Ajustes):** no se aplica hasta confirmarlo desde el enlace enviado a la dirección nueva, que vence a las 24 horas. A la anterior llega otro enlace que cancela el cambio durante 7 días, aunque ya esté confirmado. Desde Ajustes también se cancela mientras está pendiente. Sin el envío de correos configurado, el email solo se cambia desde Personal, donde se aplica en el momento y sin avisos.
+- **Cambio de email (Ajustes):** no se aplica hasta confirmarlo desde el enlace enviado a la dirección nueva, que vence a las 24 horas. A la anterior llega otro enlace que cancela el cambio durante 7 días, aunque ya esté confirmado. Desde Ajustes también se cancela mientras está pendiente. Sin el envío de correos configurado, el email solo se cambia desde Personal, donde se aplica en el momento y el aviso a la dirección anterior no sale.
 - Los enlaces sirven una sola vez. Al abrir uno vencido o usado, la página lo avisa.
 - Los diseños se cambian en `backend/src/main/resources/correos/` (ver el README).
 
@@ -92,10 +92,10 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ## 2. Urgente, antes de subirlo al servidor
 
-1. **Activar el perfil `prod`.** Poner `COMPOSE_PROFILES=prod` en el `.env` del servidor, o usar siempre `docker compose --profile prod`. Si no, arranca en `dev`, que deja abiertos Swagger y la consola de la base (`/h2-console`). `.env.example` trae `dev`: hay que cambiarlo en el servidor.
+1. **Perfil `prod`.** Es el que viene en `.env.example`. Comprobar que el `.env` del servidor no diga `COMPOSE_PROFILES=dev`, que habilita Swagger y la consola de la base (`/h2-console`).
 2. **`VITE_API_URL` vacía.** Descomentar `VITE_API_URL=` en el `.env` del servidor. Si no, el navegador de cada usuario busca el backend en su propia computadora y la app no funciona.
-3. **Contraseña de la base.** `DB_PASSWORD` por defecto es `postgres`.
-4. **Claves JWT.** Si `keys/` no tiene las claves, se generan unas temporales: en cada reinicio se cierran todas las sesiones y dejan de servir los enlaces de los correos. No se suben al repo: hay que crearlas en el servidor.
+3. **Contraseña de la base.** `DB_PASSWORD` es obligatoria y ya no tiene un valor por defecto: elegir una larga antes del primer arranque. Cambiarla después en `.env` no la cambia en la base.
+4. **Claves JWT.** Si `keys/` no tiene las claves, se generan unas temporales: en cada reinicio se cierran todas las sesiones y dejan de servir los enlaces de los correos. No se suben al repo: hay que crearlas en el servidor. Que solo las lean su dueño y el contenedor (usuario 1001): `sudo chgrp 1001 keys/private_jwt.pem && chmod 640 keys/private_jwt.pem`. El `.env`, con `chmod 600`.
 5. **HTTPS antes de invitar gente.** Con un dominio en `WEB_URL`, los enlaces de los correos salen con `https://`.
 
 ---
@@ -112,10 +112,11 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 3.2 Usuarios y seguridad
 
-- El límite de intentos de ingreso es por email: alguien que conozca el email de otro puede bloquearle el ingreso 15 minutos. Con 100 intentos fallidos seguidos, la bloquea hasta que elija otra por correo. Las sesiones abiertas y el ingreso con Google siguen andando.
+- Alguien que conozca el email de otro puede bloquearle la contraseña con 100 intentos fallidos seguidos, hasta que elija otra por correo. Las sesiones abiertas y el ingreso con Google siguen andando.
 - El conteo de los 15 minutos está en memoria (el de los 100 se guarda en la base): se reinicia con el backend y no se comparte entre varias instancias.
-- **Un administrador puede entrar con la cuenta de otro:** le cambia el email desde Personal y pide una contraseña nueva. También puede cambiar por la API su propio email sin la contraseña actual, que es lo que haría alguien con una sesión de administrador robada. La contraseña de otro no se puede cambiar directamente.
-- **Falta revisar las vulnerabilidades de las dependencias del backend.** En el frontend, `npm audit` dio 0 el 2026-12-26.
+- **Un administrador puede entrar con la cuenta de otro:** le cambia el email desde Personal, confirmando con su contraseña, y pide una nueva. A la dirección anterior le llega un aviso. La contraseña de otro no se puede cambiar directamente.
+- **Dependencias.** Revisadas con OSV el 2026-12-30, backend y frontend. Solo aparece `jjwt-impl` 0.13.0 (CVE-2026-142242, todavía sin versión corregida): afecta a tokens cifrados, que el sistema no usa. Actualizarla cuando salga.
+- **Imágenes de artículos desde otra web.** El navegador de cada usuario las pide a ese sitio, que ve su IP. Las fotos subidas no tienen ese problema.
 - Quien no tiene contraseña confirma los cambios de Ajustes con Google. Si dejó la sesión abierta en una PC compartida con su Google también abierto, otra persona podría hacerlos.
 - Si le roban a alguien su cuenta de Google y su email del sistema es ese mismo Gmail, desconectar Google no alcanza: podrían pedir una contraseña nueva por correo. Hay que cambiar también el email, desde Ajustes o desde Personal.
 
@@ -127,9 +128,9 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 ### 3.4 Repo y tests
 
-- **Versión.** El backend (`pom.xml`) y el frontend (`package.json`) dicen `0.9.1`, previa a la primera entrega. El número se ve en Ajustes y sale de `package.json`. Al entregar, pasarlos a `1.0.0` y marcar el commit con el tag `v1.0.0`.
-- Hay 81 tests del backend (`./mvnw test`): movimientos, concurrencia de stock, tiempo real, Panel, Informes, fórmulas, fotos, seguridad, usuarios y correos. Del cierre mensual solo se prueba la lista, el cierre programado y que no se cierre otro mes.
-- Hay 29 tests del frontend (`npm test`): el cálculo de las fórmulas, los números con coma, los teléfonos, registrar una entrada y una venta, el stock que ofrece cada movimiento, los precios de un artículo, los contactos de un proveedor, Panel e Informe. El resto de las pantallas no tiene.
+- **Versión.** El backend (`pom.xml`) y el frontend (`package.json`) dicen `0.9.2`, previa a la primera entrega. El número se ve en Ajustes y sale de `package.json`. Al entregar, pasarlos a `1.0.0` y marcar el commit con el tag `v1.0.0`.
+- Hay 87 tests del backend (`./mvnw test`): movimientos, concurrencia de stock, tiempo real, Panel, Informes, fórmulas, fotos, seguridad, usuarios y correos. Del cierre mensual solo se prueba la lista, el cierre programado y que no se cierre otro mes.
+- Hay 37 tests del frontend (`npm test`): el cálculo de las fórmulas, los números con coma, los teléfonos, registrar una entrada y una venta, el stock que ofrece cada movimiento, los precios de un artículo, los contactos de un proveedor, Panel e Informe. El resto de las pantallas no tiene.
 - Los tests necesitan PostgreSQL en `localhost:5432` con una base `stock_test`, que se borra en cada corrida, y algunos usan la base del `.env`. Testcontainers está en el `pom.xml` pero no se usa; serviría para que corran solos, también en CI.
 - Panel e Informes tienen la lógica en el controlador; el resto del backend usa servicios.
 
@@ -168,7 +169,7 @@ Lo marcado **(verificar)** es algo que hay que confirmar en la documentación of
 
 - **Backups fuera de la VM.** Tarea diaria (cron o un contenedor) de `pg_dump` hacia Oracle Object Storage (20 GB gratis). Probar la restauración al menos una vez. Sin esto, la recuperación de la VM o un disco roto se llevan todo.
 - **Los datos viven en la carpeta `data/`** del proyecto, fuera de git. `docker compose down -v` no la borra, pero borrar o volver a clonar el proyecto sí (también `git clean -fdx`). No copiarla con la base prendida: para los backups, `pg_dump`.
-- **Actualizaciones de versión mayor.** PostgreSQL no abre los datos de una versión mayor anterior: pasar de la 19 a la 20 requiere `pg_dump`/restore o `pg_upgrade`. Mantener fija la versión en la imagen (`postgres:19`, nunca `latest`).
+- **Actualizaciones de versión mayor.** PostgreSQL no abre los datos de una versión mayor anterior: pasar de la 19 a la 20 requiere `pg_dump`/restore o `pg_upgrade`. Mantener fija la versión en la imagen (`postgres:19`, nunca `latest`). Las imágenes están fijadas por su digest: Dependabot propone las actualizaciones, y sin aceptarlas no llegan los parches.
 - **Lo que ya no aplica del doc:** límites de Supabase (500 MB, pausa por inactividad, egress), Data API/RLS y el pooler.
 
 ### 5.3 nginx + HTTPS

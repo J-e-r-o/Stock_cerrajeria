@@ -16,7 +16,7 @@
 
 	<groupId>com.cerrajeriaps</groupId>
 	<artifactId>cerrajeria</artifactId>
-	<version>0.9.1</version>
+	<version>0.9.2</version>
 	<name>cerrajeria</name>
 	<description>Sistema de Gestión de Stock para Cerrajería</description>
 
@@ -210,6 +210,12 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<!-- Only for spring-boot:run -->
+					<profiles>
+						<profile>dev</profile>
+					</profiles>
+				</configuration>
 			</plugin>
 
             <!-- MOCKITO -->

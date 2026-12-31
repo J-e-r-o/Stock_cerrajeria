@@ -24,12 +24,13 @@ public class UserController {
     private UserService userService;
 
     @GetMapping
-    public ResponseEntity<List<UserResponse>> findAll() {
-        return ResponseEntity.ok(userService.findAll());
+    public ResponseEntity<List<UserResponse>> findAll(Principal principal) {
+        return ResponseEntity.ok(userService.findAll(principal.getName()));
     }
 
     @PostMapping("/create")
-    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserRequest dto) {
+    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserRequest dto, Principal principal) {
+        userService.confirmIdentity(dto, principal.getName());
         // Here and not in the service: the one of ADMIN_PASSWORD, only for dev, is not checked
         if (dto.getName() != null && dto.getEmail() != null) {
             NewPassword.Validator.rejectPersonal(dto.getPassword(), dto.getName(), dto.getEmail());

@@ -9,12 +9,18 @@ import java.util.List;
 import java.util.UUID;
 
 public interface UserService {
-    List<UserResponse> findAll();
+    /** Only admins see the email that another user has not confirmed yet. */
+    List<UserResponse> findAll(String currentEmail);
     UserResponse createUser(UserRequest userRequest);
-    /** From Personal: name, email and if it is an admin. Fails with a password, which only its owner can change. */
+    /** Fails without the current password of that user, or the connected Google account if there is no password. */
+    void confirmIdentity(UserRequest userRequest, String currentEmail);
+    /**
+     * From Personal: name, email and if it is an admin. Fails with a password, which only its owner can change.
+     * The last two need confirmIdentity.
+     */
     UserResponse updateUser(UserRequest userRequest, UUID publicId, String currentEmail);
     /**
-     * Returns a new token: changing the password invalidates the previous ones.
+     * Returns a new token only with a new password, which invalidates the previous ones. Otherwise it is null.
      * A new email is not applied yet: it waits for the link sent to it.
      */
     LoginResponse updateCurrentUser(UserRequest userRequest, String email);

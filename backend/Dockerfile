@@ -1,10 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# JDK to compile
-ARG JAVA_VERSION=25
-
 # ---------- build ----------
-FROM maven:3.9-eclipse-temurin-${JAVA_VERSION} AS build
+FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
 WORKDIR /build
 
 # Dependencies (changes if pom.xml changes)
@@ -17,7 +14,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests package \
     && cp target/*.jar /build/app.jar
 
 # ---------- runtime ----------
-FROM eclipse-temurin:${JAVA_VERSION}-jre AS runtime
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a AS runtime
 WORKDIR /app
 
 # User without privilegies

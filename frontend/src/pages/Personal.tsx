@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import CampoTexto from '../CampoTexto'
+import { ConfirmarConGoogle, ContrasenaActual } from '../ConfirmarIdentidad'
 import FormDialog from '../FormDialog'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
@@ -18,6 +19,7 @@ import { getSession } from '../auth'
 import { toast } from '../toast'
 import ConfirmDialog from '../ConfirmDialog'
 import GoogleLogo from '../GoogleLogo'
+import { useConfirmarConGoogle } from '../useConfirmarConGoogle'
 
 type Usuario = { publicId: string; name: string; email: string; google: boolean; admin: boolean }
 
@@ -25,23 +27,12 @@ export default function Personal() {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Usuario | null>(null)
-  const [tipo, setTipo] = useState('personal')
   const [deleting, setDeleting] = useState<Usuario | null>(null)
   const [disconnecting, setDisconnecting] = useState<Usuario | null>(null)
   const usuarios = useQuery({ queryKey: ['usuarios'], queryFn: () => api<Usuario[]>('/api/v1/user') })
   // From the list and not from the session, that keeps what it was when it started. The API checks it again
   const esAdmin = !!usuarios.data?.some(({ email, admin }) => admin && email === getSession()?.email)
   const { visibles, mas } = usePorPartes(usuarios.data)
-  const save = useMutation({
-    mutationFn: (body: object) => api<Usuario>(editing ? `/api/v1/user/${editing.publicId}` : '/api/v1/user/create', {
-      method: editing ? 'PUT' : 'POST', body: JSON.stringify(body),
-    }),
-    onSuccess: ({ email }) => {
-      queryClient.invalidateQueries({ queryKey: ['usuarios'] })
-      setOpen(false)
-      toast(editing ? 'Cambios guardados' : `Invitación enviada a ${email}`)
-    },
-  })
   const remove = useMutation({
     mutationFn: (usuario: Usuario) => api<void>(`/api/v1/user/${usuario.publicId}`, { method: 'DELETE' }),
     onSuccess: () => {
@@ -62,14 +53,7 @@ export default function Personal() {
 
   function openForm(usuario: Usuario | null) {
     setEditing(usuario)
-    setTipo(usuario?.admin ? 'administrador' : 'personal')
     setOpen(true)
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    save.mutate({ name: form.get('name'), email: form.get('email'), admin: tipo === 'administrador' })
   }
 
   return (
@@ -116,24 +100,7 @@ export default function Personal() {
       {mas}
 
       <FormDialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
-        <Box component="form" onSubmit={submit}>
-          <DialogTitle>{editing ? 'Editar personal' : 'Nuevo personal'}</DialogTitle>
-          <DialogContent>
-            <Stack spacing={2} sx={{ mt: 1 }}>
-              <CampoTexto name="name" label="Nombre" required autoComplete="off" defaultValue={editing?.name ?? ''} />
-              <CampoTexto name="email" label="Email" type="email" required autoComplete="off" defaultValue={editing?.email ?? ''} />
-              <TextField name="tipo" label="Tipo" select required value={tipo} onChange={(event) => setTipo(event.target.value)}>
-                <MenuItem value="personal">Personal</MenuItem><MenuItem value="administrador">Administrador</MenuItem>
-              </TextField>
-              {tipo === 'administrador' && <Alert severity="warning">Los administradores pueden agregar, editar y eliminar personal.</Alert>}
-              {!editing && <Typography variant="body2" color="textSecondary">El personal recibirá un correo para activar su cuenta.</Typography>}
-            </Stack>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button type="submit" variant="contained" loading={save.isPending}>{editing ? 'Guardar' : 'Crear'}</Button>
-          </DialogActions>
-        </Box>
+        <PersonalForm editing={editing} onClose={() => setOpen(false)} />
       </FormDialog>
       <ConfirmDialog
         open={!!deleting}
@@ -155,5 +122,60 @@ export default function Personal() {
         ¿Desconectar el Google de {disconnecting?.name}? Se cerrarán sus sesiones y deberá ingresar con su contraseña. Si no tiene, puede crearla desde «¿Olvidó su contraseña?».
       </ConfirmDialog>
     </>
+  )
+}
+
+function PersonalForm({ editing, onClose }: { editing: Usuario | null; onClose: () => void }) {
+  const queryClient = useQueryClient()
+  const [tipo, setTipo] = useState(editing?.admin ? 'administrador' : 'personal')
+  const [email, setEmail] = useState(editing?.email ?? '')
+  const { conGoogle, formRef, credential, enviar } = useConfirmarConGoogle()
+  const admin = tipo === 'administrador'
+  // The API asks for it too. Only the name changes without it
+  const confirmar = !editing || email !== editing.email || admin !== editing.admin
+  const save = useMutation({
+    mutationFn: (body: object) => api<Usuario>(editing ? `/api/v1/user/${editing.publicId}` : '/api/v1/user/create', {
+      method: editing ? 'PUT' : 'POST', body: JSON.stringify(body),
+    }),
+    onSuccess: ({ email }) => {
+      queryClient.invalidateQueries({ queryKey: ['usuarios'] })
+      onClose()
+      toast(editing ? 'Cambios guardados' : `Invitación enviada a ${email}`)
+    },
+  })
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    // Enter in a field, before choosing the account
+    if (confirmar && conGoogle && !credential.current) return
+    const form = new FormData(event.currentTarget)
+    save.mutate({
+      name: form.get('name'), email, admin,
+      ...(confirmar && (conGoogle ? { googleCredential: credential.current } : { currentPassword: form.get('currentPassword') })),
+    })
+  }
+
+  return (
+    <Box component="form" ref={formRef} onSubmit={submit}>
+      <DialogTitle>{editing ? 'Editar personal' : 'Nuevo personal'}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <CampoTexto name="name" label="Nombre" required autoComplete="off" defaultValue={editing?.name ?? ''} />
+          <CampoTexto name="email" label="Email" type="email" required autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} />
+          <TextField name="tipo" label="Tipo" select required value={tipo} onChange={(event) => setTipo(event.target.value)}>
+            <MenuItem value="personal">Personal</MenuItem><MenuItem value="administrador">Administrador</MenuItem>
+          </TextField>
+          {admin && <Alert severity="warning">Los administradores pueden agregar, editar y eliminar personal.</Alert>}
+          {!editing && <Typography variant="body2" color="textSecondary">El personal recibirá un correo para activar su cuenta.</Typography>}
+          {confirmar && (conGoogle
+            ? <ConfirmarConGoogle loading={save.isPending} onCredential={enviar} />
+            : <ContrasenaActual helperText="La de su propio usuario, para confirmar el cambio." />)}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancelar</Button>
+        {!(confirmar && conGoogle) && <Button type="submit" variant="contained" loading={save.isPending}>{editing ? 'Guardar' : 'Crear'}</Button>}
+      </DialogActions>
+    </Box>
   )
 }

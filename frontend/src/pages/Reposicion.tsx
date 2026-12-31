@@ -18,6 +18,7 @@ import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
+import { descargarCsv } from '../csv'
 import { api } from '../api'
 import { rutaArticulo } from '../articulos'
 import LoadError from '../LoadError'
@@ -74,7 +75,7 @@ export default function Reposicion() {
   const alertasPorPartes = usePorPartes(alertas.data)
   const sugerenciasPorPartes = usePorPartes(sugerencias.data)
 
-  function descargarCsv() {
+  function descargar() {
     const rows = [
       ['SKU', 'Artículo', 'Marca', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad sugerida'],
       ...(alertas.data ?? []).map((item) => [
@@ -83,13 +84,7 @@ export default function Reposicion() {
         item.stock, item.stockMinimo, item.cantidadSugerida,
       ]),
     ]
-    const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'alertas-reposicion.csv'
-    link.click()
-    URL.revokeObjectURL(url)
+    descargarCsv('alertas-reposicion.csv', rows)
   }
 
   if (alertas.isError || sugerencias.isError) {
@@ -102,7 +97,7 @@ export default function Reposicion() {
   return (
     <>
       <PageHeader
-        action={<Button variant="outlined" onClick={descargarCsv} disabled={!alertas.data?.length}>Descargar planilla</Button>}
+        action={<Button variant="outlined" onClick={descargar} disabled={!alertas.data?.length}>Descargar planilla</Button>}
       />
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 3 }}>

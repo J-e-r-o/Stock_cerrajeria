@@ -14,6 +14,7 @@ import {
 } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
+import { descargarCsv } from '../csv'
 import { api } from '../api'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
@@ -40,7 +41,7 @@ export default function Informe() {
     queryFn: () => api<Informes>(`/api/v1/informes?${new URLSearchParams({ desde, hasta })}`),
   })
 
-  function descargarCsv() {
+  function descargar() {
     if (!informes.data) return
     const rows: Array<Array<string | number>> = [
       ['Sección', 'Nombre', 'Cantidad', 'Valor'],
@@ -48,13 +49,7 @@ export default function Informe() {
       ...informes.data.distribucionStockPorCategoria.map((item) => ['Distribución de stock', item.categoria, item.cantidad, '']),
       ...informes.data.entradasYSalidas.map((item) => ['Entradas y salidas', TIPOS[item.tipo] ?? item.tipo, item.cantidad, item.valor]),
     ]
-    const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `informes-${desde}-${hasta}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
+    descargarCsv(`informes-${desde}-${hasta}.csv`, rows)
   }
 
   const data = informes.data
@@ -65,7 +60,7 @@ export default function Informe() {
       <PageHeader title="Informe" action={<Button component={Link} to="/" startIcon={<ArrowBack />}>Volver</Button>} />
       <Typography sx={{ mb: 2 }}>Del <strong>{fecha(desde)}</strong> al <strong>{fecha(hasta)}</strong></Typography>
       <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center', mb: 2, displayPrint: 'none' }}>
-        <Button variant="outlined" onClick={descargarCsv} disabled={!data}>Descargar planilla</Button>
+        <Button variant="outlined" onClick={descargar} disabled={!data}>Descargar planilla</Button>
         <Button variant="outlined" onClick={() => window.print()} disabled={!data}>Imprimir</Button>
       </Stack>
 
