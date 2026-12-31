@@ -85,6 +85,7 @@ public class ArticuloServiceImpl implements ArticuloService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El stock inicial no puede ser negativo");
         }
         Articulo entity = mapper.toEntity(request);
+        entity.setEstado("activo");
         if (entity.enDolares()) priceFormulaService.requireCotizacionDolar();
         if (request.getUltimoPrecioCompra() != null) {
             if (request.getPrecioVentaTarjeta() == null) {
