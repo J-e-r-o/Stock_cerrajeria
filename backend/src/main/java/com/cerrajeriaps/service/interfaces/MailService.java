@@ -15,6 +15,9 @@ public interface MailService {
     /** To the current address, with the link that cancels the change. Fails when the mail cannot be sent. */
     void sendEmailChangeNotice(User user);
 
+    /** To the address that an admin replaced. In the background: the change is made even if there is no mail. */
+    void sendEmailChanged(User user, String previousEmail);
+
     /** Sent in the background: the caller must not reveal whether the user exists. */
     void sendPasswordReset(User user);
 }

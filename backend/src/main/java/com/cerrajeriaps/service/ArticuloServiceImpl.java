@@ -15,7 +15,9 @@ import com.cerrajeriaps.repository.ArticuloCategoriaRepository;
 import com.cerrajeriaps.repository.ArticuloProveedorRepository;
 import com.cerrajeriaps.repository.ArticuloRepository;
 import com.cerrajeriaps.repository.CategoriaRepository;
+import com.cerrajeriaps.repository.MovimientoLineaRepository;
 import com.cerrajeriaps.repository.ProveedorRepository;
+import com.cerrajeriaps.repository.StockMensualRepository;
 import com.cerrajeriaps.repository.StockRepository;
 import com.cerrajeriaps.service.interfaces.ArticuloService;
 import org.springframework.http.HttpStatus;
@@ -24,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @Transactional
@@ -37,6 +40,8 @@ public class ArticuloServiceImpl implements ArticuloService {
     private final PriceFormulaService priceFormulaService;
     private final CategoriaRepository categoriaRepository;
     private final ArticuloCategoriaRepository articuloCategoriaRepository;
+    private final MovimientoLineaRepository movimientoLineaRepository;
+    private final StockMensualRepository stockMensualRepository;
 
     public ArticuloServiceImpl(ArticuloRepository repository, ArticuloMapper mapper,
                                AlmacenRepository almacenRepository,
@@ -45,7 +50,9 @@ public class ArticuloServiceImpl implements ArticuloService {
                                StockRepository stockRepository,
                                PriceFormulaService priceFormulaService,
                                CategoriaRepository categoriaRepository,
-                               ArticuloCategoriaRepository articuloCategoriaRepository) {
+                               ArticuloCategoriaRepository articuloCategoriaRepository,
+                               MovimientoLineaRepository movimientoLineaRepository,
+                               StockMensualRepository stockMensualRepository) {
         this.repository = repository;
         this.mapper = mapper;
         this.almacenRepository = almacenRepository;
@@ -55,6 +62,8 @@ public class ArticuloServiceImpl implements ArticuloService {
         this.priceFormulaService = priceFormulaService;
         this.categoriaRepository = categoriaRepository;
         this.articuloCategoriaRepository = articuloCategoriaRepository;
+        this.movimientoLineaRepository = movimientoLineaRepository;
+        this.stockMensualRepository = stockMensualRepository;
     }
 
     @Override
@@ -170,8 +179,20 @@ public class ArticuloServiceImpl implements ArticuloService {
     }
 
     @Override
-    public void delete(Long id) {
-        repository.delete(findEntity(id));
+    public Optional<ArticuloResponse> delete(Long id) {
+        Articulo articulo = findEntity(id);
+        var cierres = stockMensualRepository.findById_ArticuloId(id);
+        // Every closing has a row for every article: with 0 units, taking it out does not change the closing
+        if (movimientoLineaRepository.existsByArticulo_Id(id) || cierres.stream().anyMatch(cierre -> cierre.getCantidad() > 0)) {
+            articulo.setEstado("inactivo");
+            return Optional.of(mapper.toResponse(articulo));
+        }
+        stockMensualRepository.deleteAll(cierres);
+        stockRepository.deleteAll(stockRepository.findByArticulo_Id(id));
+        articuloCategoriaRepository.deleteAll(articuloCategoriaRepository.findByArticulo_Id(id));
+        articuloProveedorRepository.deleteAll(articuloProveedorRepository.findByArticulo_Id(id));
+        repository.delete(articulo);
+        return Optional.empty();
     }
 
     private Articulo findEntity(Long id) {

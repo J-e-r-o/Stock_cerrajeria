@@ -42,7 +42,7 @@ build/
 keys/*.pem
 !keys/.gitkeep
 
-### Local H2 database
+### PostgreSQL data (docker compose)
 data/
 
 ### Claude

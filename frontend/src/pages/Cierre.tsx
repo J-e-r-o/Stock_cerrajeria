@@ -3,11 +3,13 @@ import { Button, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead,
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { descargarCsv } from '../csv'
 import { api } from '../api'
 import { mes, pesos } from '../format'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
+import { usePorPartes } from '../usePorPartes'
 
 type Almacen = { id: number; nombre: string }
 type Linea = {
@@ -37,20 +39,16 @@ export default function Cierre() {
     ),
   })
 
-  function descargarCsv() {
+  const { visibles, mas } = usePorPartes(cierre.data)
+
+  function descargar() {
     const rows = [
       ['Periodo', 'SKU', 'Artículo', 'Almacén', 'Cantidad', 'Valor'],
       ...(cierre.data ?? []).map((item) => [
         item.periodo, item.sku, item.articulo, item.almacen, item.cantidad, item.valor,
       ]),
     ]
-    const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `cierre-mensual-${periodo}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
+    descargarCsv(`cierre-mensual-${periodo}.csv`, rows)
   }
 
   return (
@@ -75,7 +73,7 @@ export default function Cierre() {
             <MenuItem key={almacen.id} value={String(almacen.id)}>{almacen.nombre}</MenuItem>
           ))}
         </TextField>
-        <Button variant="outlined" onClick={descargarCsv} disabled={!cierre.data?.length}>Descargar planilla</Button>
+        <Button variant="outlined" onClick={descargar} disabled={!cierre.data?.length}>Descargar planilla</Button>
         <Button variant="outlined" onClick={() => window.print()} disabled={!cierre.data?.length}>Imprimir</Button>
       </Stack>
       <Typography sx={{ display: 'none', displayPrint: 'block', mb: 2 }}>
@@ -97,7 +95,7 @@ export default function Cierre() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {cierre.isLoading ? <TableSkeleton columns={5} height={23} /> : cierre.data?.map((item) => (
+              {cierre.isLoading ? <TableSkeleton columns={5} height={23} /> : visibles?.map((item) => (
                 <TableRow key={`${item.articuloId}-${item.almacenId}`}>
                   <TableCell data-label="SKU">{item.sku}</TableCell>
                   <TableCell data-label="Artículo">{item.articulo}</TableCell>
@@ -115,6 +113,7 @@ export default function Cierre() {
           </Table>
         </Paper>
       )}
+      {mas}
     </>
   )
 }

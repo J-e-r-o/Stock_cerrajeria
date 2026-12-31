@@ -1,6 +1,6 @@
 import {
   Avatar, Box, Button, Chip, DialogActions, DialogContent, DialogTitle,
-  Divider, Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Divider, Paper, Stack, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material'
 import AlternateEmail from '@mui/icons-material/AlternateEmail'
 import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined'
@@ -9,18 +9,20 @@ import LockOutlined from '@mui/icons-material/LockOutlined'
 import SettingsBrightnessOutlined from '@mui/icons-material/SettingsBrightnessOutlined'
 import PaletteOutlined from '@mui/icons-material/PaletteOutlined'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { useOutletContext } from 'react-router'
 import { version } from '../../package.json'
 import { api } from '../api'
+import CampoTexto from '../CampoTexto'
+import { ConfirmarConGoogle, ContrasenaActual } from '../ConfirmarIdentidad'
 import FormDialog from '../FormDialog'
 import PageHeader from '../PageHeader'
 import { getSession, saveSession, type Session } from '../auth'
 import GoogleButton from '../GoogleButton'
 import GoogleLogo from '../GoogleLogo'
 import NewPasswordFields from '../NewPasswordFields'
-import PasswordToggle from '../PasswordToggle'
 import { toast } from '../toast'
+import { useConfirmarConGoogle } from '../useConfirmarConGoogle'
 import { useGoogle } from '../useGoogle'
 import { useThemeMode } from '../useThemeMode'
 
@@ -28,10 +30,10 @@ function useSaveUser(onSaved: () => void, path = '/api/v1/user/me') {
   const queryClient = useQueryClient()
   const setSession = useOutletContext<(session: Session) => void>()
   return useMutation({
-    mutationFn: (body: object) => api<Session>(path, { method: 'PUT', body: JSON.stringify(body) }),
+    mutationFn: (body: object) => api<Omit<Session, 'token'> & { token: string | null }>(path, { method: 'PUT', body: JSON.stringify(body) }),
     onSuccess: (session) => {
-      // The previous token stops working when the password or the Google account change
-      setSession(saveSession(session))
+      // The previous token stops working when the password or the Google account change. Otherwise there is no new one
+      setSession(saveSession({ ...session, token: session.token ?? getSession()!.token }))
       queryClient.invalidateQueries({ queryKey: ['usuarios'] })
       onSaved()
     },
@@ -82,9 +84,9 @@ export default function Ajustes() {
           </Stack>
           <Divider />
           <Box component="form" onSubmit={submit} sx={{ p: 3 }}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
-              <TextField label="Nombre" required fullWidth autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
-              <Button type="submit" variant="contained" loading={save.isPending} disabled={!name.trim() || name === savedName}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'flex-start' } }}>
+              <CampoTexto label="Nombre" required fullWidth autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+              <Button type="submit" variant="contained" loading={save.isPending} disabled={!name.trim() || name === savedName} sx={{ minHeight: { sm: 56 } }}>
                 Guardar
               </Button>
             </Stack>
@@ -200,32 +202,6 @@ function Opcion({ icon, title, chip, description, action }: {
   )
 }
 
-/** A user without a password confirms with Google, whose button also sends the form. */
-function useConfirmarConGoogle() {
-  // Fixed while the dialog closes, when the session already changed
-  const [conGoogle] = useState(() => getSession()?.hasPassword === false)
-  const formRef = useRef<HTMLFormElement>(null)
-  const credential = useRef('')
-  const enviar = useCallback((value: string) => {
-    credential.current = value
-    // Validates like the button of a form
-    formRef.current?.requestSubmit()
-  }, [])
-  return { conGoogle, formRef, credential, enviar }
-}
-
-function ConfirmarConGoogle({ loading, onCredential }: { loading: boolean; onCredential: (credential: string) => void }) {
-  const clientId = useGoogle()
-  return (
-    <>
-      <Typography variant="body2" color="textSecondary">
-        {clientId ? 'Para guardar, confirme con la cuenta de Google que tiene conectada.' : 'No se pudo conectar con Google. Intente de nuevo más tarde.'}
-      </Typography>
-      {loading ? <Button loading fullWidth>Guardando</Button> : clientId && <GoogleButton clientId={clientId} onCredential={onCredential} />}
-    </>
-  )
-}
-
 function EmailForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
   const save = useSaveUser(onSaved)
   const { conGoogle, formRef, credential, enviar } = useConfirmarConGoogle()
@@ -243,7 +219,7 @@ function EmailForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () =>
       <DialogTitle>Cambiar email</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField name="email" label="Email nuevo" type="email" required autoFocus autoComplete="email" helperText="Se enviará un correo a esa dirección para confirmarlo." />
+          <CampoTexto name="email" label="Email nuevo" type="email" required autoFocus autoComplete="email" helperText="Se enviará un correo a esa dirección para confirmarlo." />
           {conGoogle
             ? <ConfirmarConGoogle loading={save.isPending} onCredential={enviar} />
             : <ContrasenaActual />}
@@ -254,21 +230,6 @@ function EmailForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () =>
         {!conGoogle && <Button type="submit" variant="contained" loading={save.isPending}>Enviar correo</Button>}
       </DialogActions>
     </Box>
-  )
-}
-
-function ContrasenaActual({ autoFocus }: { autoFocus?: boolean }) {
-  const [show, setShow] = useState(false)
-  return (
-    <TextField
-      name="currentPassword"
-      label="Contraseña actual"
-      type={show ? 'text' : 'password'}
-      required
-      autoFocus={autoFocus}
-      autoComplete="current-password"
-      slotProps={{ input: { endAdornment: <PasswordToggle show={show} onToggle={() => setShow((v) => !v)} /> } }}
-    />
   )
 }
 

@@ -26,6 +26,7 @@ import { fecha, hoy, mes, pesos } from '../format'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
+import { usePorPartes } from '../usePorPartes'
 import { toast } from '../toast'
 import ProgramarCierre, { type Programacion } from './ProgramarCierre'
 
@@ -51,6 +52,7 @@ export default function InventarioFisico() {
     queryKey: ['stock-mensual'],
     queryFn: () => api<Cierre[]>('/api/v1/stock-mensual/cierres'),
   })
+  const { visibles, mas } = usePorPartes(cierres.data)
   const programacion = useQuery({
     queryKey: ['cierre-programado'],
     queryFn: () => api<Programacion>('/api/v1/stock-mensual/programacion'),
@@ -137,7 +139,7 @@ export default function InventarioFisico() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {cierres.isLoading ? <TableSkeleton columns={3} height={23} /> : cierres.data?.map(({ periodo, cantidad, valor }) => (
+              {cierres.isLoading ? <TableSkeleton columns={3} height={23} /> : visibles?.map(({ periodo, cantidad, valor }) => (
                 <TableRow key={periodo} sx={{ position: 'relative' }}>
                   <TableCell data-label="Mes">
                     {/* The ::after makes the whole row open it */}
@@ -162,6 +164,7 @@ export default function InventarioFisico() {
           </Table>
         </Paper>
       )}
+      {mas}
     </>
   )
 }

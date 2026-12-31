@@ -1,7 +1,10 @@
 package com.cerrajeriaps.controller;
 
+import com.cerrajeriaps.dto.request.MovimientoFiltro;
 import com.cerrajeriaps.dto.request.MovimientoRequest;
+import com.cerrajeriaps.dto.response.MovimientoPaginaResponse;
 import com.cerrajeriaps.dto.response.MovimientoResponse;
+import com.cerrajeriaps.dto.response.MovimientoUsuarioResponse;
 import com.cerrajeriaps.service.interfaces.MovimientoService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -39,7 +42,12 @@ public class MovimientoController {
     }
 
     @GetMapping
-    public List<MovimientoResponse> findAll() {
-        return service.findAll();
+    public MovimientoPaginaResponse findPage(@Valid MovimientoFiltro filtro) {
+        return service.findPage(filtro);
+    }
+
+    @GetMapping("/usuarios")
+    public List<MovimientoUsuarioResponse> findUsuarios() {
+        return service.findUsuarios();
     }
 }

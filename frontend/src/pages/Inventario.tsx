@@ -11,9 +11,11 @@ import { buscarArticulo, rutaArticulo } from '../articulos'
 import Buscador from '../Buscador'
 import { Miniatura } from '../CampoImagen'
 import { importe } from '../format'
+import CampoTexto from '../CampoTexto'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
+import { usePorPartes } from '../usePorPartes'
 
 type Articulo = {
   id: number; sku: string; nombre: string; stockMinimo: number
@@ -105,7 +107,7 @@ export default function Inventario() {
       <LoadError queries={[articulos, stock]}>No se pudo cargar el inventario o el stock.</LoadError>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, alignItems: { sm: 'center' }, mb: 2 }}>
-        <TextField
+        <CampoTexto
           label="Buscar por nombre o SKU"
           value={busqueda}
           onChange={(event) => { setBusqueda(event.target.value); setPagina(1) }}
@@ -134,7 +136,7 @@ export default function Inventario() {
       </Stack>
       <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 2 }}>
         <Typography variant="body2" color="textSecondary">
-          {articulos.isLoading ? <Skeleton width={90} /> : visibles?.length === 1 ? '1 artículo' : `${visibles?.length ?? 0} artículos`}
+          {articulos.isLoading ? <Skeleton width={90} /> : encontrados?.length === 1 ? '1 artículo' : `${encontrados?.length ?? 0} artículos`}
         </Typography>
         {filtros.map(({ label, quitar }) => <Chip key={label} label={label} onDelete={quitar} />)}
       </Stack>

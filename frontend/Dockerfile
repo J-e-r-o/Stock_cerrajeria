@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---------- build ----------
-FROM node:26-alpine AS build
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /build
 
 COPY package.json package-lock.json ./
@@ -13,7 +13,7 @@ ARG VITE_API_URL=
 RUN VITE_API_URL=$VITE_API_URL npm run build
 
 # ---------- runtime ----------
-FROM node:26-alpine AS runtime
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runtime
 WORKDIR /app
 
 # Static server; vite preview is not meant for production

@@ -1,5 +1,3 @@
-import type { Movimiento } from './pages/Movimientos'
-
 /** Empty: that field does not filter. usuario is the email, or the name if there is none. */
 export type Filtro = {
   desde: string; horaDesde: string; hasta: string; horaHasta: string
@@ -12,20 +10,14 @@ export const SIN_FILTRO: Filtro = {
   articulos: [], almacen: [], cliente: [], proveedor: [],
 }
 
-export const quien = ({ usuarioEmail, usuarioNombre }: Movimiento) => usuarioEmail ?? usuarioNombre
-
-/** Dates in local time. Without an hour, the whole day; the last minute is included. */
-export function cumple(filtro: Filtro, movimiento: Movimiento) {
-  const momento = Date.parse(movimiento.fecha)
-  const elegido = (ids: number[], ...propios: (number | undefined)[]) => !ids.length || propios.some((id) => id != null && ids.includes(id))
-  return (!filtro.desde || momento >= Date.parse(`${filtro.desde}T${filtro.horaDesde || '00:00'}`))
-    && (!filtro.hasta || momento <= Date.parse(`${filtro.hasta}T${filtro.horaHasta || '23:59'}:59.999`))
-    && (!filtro.tipo || movimiento.tipo === filtro.tipo)
-    && (!filtro.formaPago || movimiento.formaPago === filtro.formaPago)
-    && (!filtro.canal || movimiento.canal === filtro.canal)
-    && (!filtro.usuario || quien(movimiento) === filtro.usuario)
-    && elegido(filtro.almacen, movimiento.almacenOrigenId, movimiento.almacenDestinoId)
-    && elegido(filtro.cliente, movimiento.clienteId)
-    // The product and its supplier, in the same line
-    && movimiento.lineas.some(({ articuloId, proveedorId }) => elegido(filtro.articulos, articuloId) && elegido(filtro.proveedor, proveedorId))
+/** For the API. Dates in local time: without an hour, the whole day. The last minute is included, and the API stops before "hasta". */
+export function parametros({ desde, horaDesde, hasta, horaHasta, articulos, almacen, cliente, proveedor, ...textos }: Filtro) {
+  const fin = hasta && new Date(`${hasta}T${horaHasta || '23:59'}`)
+  if (fin) fin.setMinutes(fin.getMinutes() + 1)
+  return new URLSearchParams([
+    ['desde', desde && new Date(`${desde}T${horaDesde || '00:00'}`).toISOString()],
+    ['hasta', fin && fin.toISOString()],
+    ...Object.entries(textos),
+    ...Object.entries({ articulo: articulos, almacen, cliente, proveedor }).flatMap(([campo, ids]) => ids.map((id) => [campo, String(id)])),
+  ].filter(([, valor]) => valor))
 }

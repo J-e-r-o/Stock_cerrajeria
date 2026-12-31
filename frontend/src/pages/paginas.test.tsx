@@ -1,21 +1,26 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import Articulo from './Articulo'
+import ArticuloResumen from './ArticuloResumen'
 import Catalogos from './Catalogos'
+import Cierre from './Cierre'
 import Informes from './Informes'
 import Movimientos from './Movimientos'
 import Panel from './Panel'
+import Personal from './Personal'
+import { onToast } from '../toast'
 
 const respuestas: Record<string, unknown> = {
-  '/api/v1/movimientos': [{
+  '/api/v1/movimientos': { total: 2, movimientos: [{
     id: 1, fecha: '2026-12-20T15:00:00Z', tipo: 'entrada', almacenDestinoId: 1, cotizacionDolar: 40, usuarioNombre: 'Ana', descripcion: 'Factura 88',
     lineas: [{ articuloId: 10, proveedorId: 20, cantidad: 4, precioUnitario: 300, precioDolares: 7.5 }, { articuloId: 13, cantidad: 3 }],
   }, {
     id: 2, fecha: '2026-12-19T15:00:00Z', tipo: 'venta', almacenOrigenId: 1, formaPago: 'tarjeta', lineas: [{ articuloId: 11, cantidad: 1, precioUnitario: 425.25 }],
-  }],
+  }] },
+  '/api/v1/movimientos/usuarios': [{ usuario: 'ana@test.local', nombre: 'Ana' }],
   '/api/v1/almacenes': [{ id: 1, nombre: 'Local' }, { id: 2, nombre: 'Depósito' }],
   '/api/v1/articulos': [{ id: 10, sku: 'C1', nombre: 'Candado', estado: 'activo', precioVentaEfectivo: 166, precioVentaTarjeta: 220, moneda: 'pesos' },
     { id: 11, sku: 'I1', nombre: 'Importado', estado: 'activo', precioVentaEfectivo: 10.5, moneda: 'dolares' },
@@ -24,6 +29,8 @@ const respuestas: Record<string, unknown> = {
     { id: 12, sku: 'N1', nombre: 'Agotado', estado: 'activo', moneda: 'pesos' },
   ],
   '/api/v1/articulos/10/proveedores': [{ proveedorId: 20 }],
+  '/api/v1/articulos/10/categorias': [],
+  '/api/v1/categorias': [],
   '/api/v1/proveedores': [{ id: 20, nombre: 'Yale', telefonos: ['+59829081234'], plazoEntregaDias: 7, estado: 'activo' }, { id: 21, nombre: 'Otro proveedor', telefonos: [] }],
   '/api/v1/proveedores/20': { id: 20 },
   '/api/v1/clientes': [{ id: 30, nombre: 'Edificio Mar', telefonos: ['+59891022933'], estado: 'activo' }],
@@ -334,72 +341,207 @@ test('el resumen de una venta dice la forma de pago', async () => {
   expect(resumen.getByText('Tarjeta')).toBeTruthy()
 })
 
-test('los movimientos se ven desde el último cierre y se filtran', async () => {
+const consulta = () => Object.fromEntries(new URLSearchParams(pedidos.findLast(({ url }) => url.startsWith('/api/v1/movimientos?'))!.url.split('?')[1]))
+
+test('los movimientos se ven desde el último cierre sin nada elegido, y se filtran en todos', async () => {
   const URL = '/api/v1/stock-mensual/cierres'
   try {
-    // Between both movements
     respuestas[URL] = [{ periodo: '2026-12-01', cerrado: '2026-12-20T14:00:30Z' }, { periodo: '2026-11-01' }]
     abrir(<Movimientos />, '/movimientos')
-    await screen.findByText('1 movimiento')
-    expect(screen.getByText(/4 × Candado/)).toBeTruthy()
-    const abrirFiltro = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
-      return within(await screen.findByRole('dialog'))
-    }
-    const aplicar = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    }
+    await screen.findByText('2 movimientos')
+    expect(consulta()).toEqual({ desde: '2026-12-20T14:00:30.000Z', pagina: '0' })
+    const todos = () => screen.getByRole('button', { name: 'Todos' })
+    expect(todos().getAttribute('aria-pressed')).toBe('false')
 
-    // Other fields keep the moment of the closing
-    expect((await abrirFiltro()).getByLabelText<HTMLInputElement>('Desde').value).toBe('2026-12-20')
-    await elegir('Tipo', 'Venta')
-    await aplicar()
-    expect(screen.getByText('Ningún movimiento coincide con el filtro.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Desde el último cierre' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(todos())
+    await waitFor(() => expect(consulta()).toEqual({ pagina: '0' }))
+    expect(todos().getAttribute('aria-pressed')).toBe('true')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
-    expect(screen.getByText('2 movimientos')).toBeTruthy()
-
-    await abrirFiltro()
-    await elegir('Productos', 'C1 - Candado')
-    await elegir('Proveedor', 'Yale')
-    await elegir('Almacén', 'Local')
-    await elegir('Usuario', 'Ana')
-    await aplicar()
-    expect(screen.getByText('1 movimiento')).toBeTruthy()
-    expect(screen.getByText(/4 × Candado/)).toBeTruthy()
-    expect(screen.getByText('Proveedor: Yale')).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
-    await abrirFiltro()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
+    expect(within(await screen.findByRole('dialog')).getByLabelText<HTMLInputElement>('Desde').value).toBe('')
     escribir(/^Desde$/, '2026-12-19')
     escribir(/^Hasta$/, '2026-12-19')
-    await elegir('Forma de pago', 'Tarjeta')
-    await aplicar()
-    expect(screen.getByText(/1 × Importado/)).toBeTruthy()
-    expect(screen.queryByText(/4 × Candado/)).toBeNull()
-
-    await abrirFiltro()
-    escribir(/Hora desde/, '2359')
+    escribir(/Hora desde/, '930')
     fireEvent.blur(screen.getByLabelText(/Hora desde/))
-    expect(screen.getByLabelText<HTMLInputElement>(/Hora desde/).value).toBe('23:59')
-    await aplicar()
-    expect(screen.getByText('Ningún movimiento coincide con el filtro.')).toBeTruthy()
-    // Taking away its chip
-    fireEvent.keyDown(screen.getByText(/^Desde: /).parentElement!, { key: 'Delete' })
-    fireEvent.keyUp(screen.getByText(/^Desde: /).parentElement!, { key: 'Delete' })
-    expect(screen.getByText('1 movimiento')).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Desde el último cierre' }))
-    expect(screen.getByText('1 movimiento')).toBeTruthy()
-    expect(screen.getByText(/4 × Candado/)).toBeTruthy()
+    await elegir('Productos', 'C1 - Candado')
+    await elegir('Proveedor', 'Yale')
+    await elegir('Usuario', 'Ana')
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    await waitFor(() => expect(consulta()).toEqual({
+      // The last minute of the day is included
+      desde: new Date('2026-12-19T09:30').toISOString(), hasta: new Date('2026-12-20T00:00').toISOString(),
+      articulo: '10', proveedor: '20', usuario: 'ana@test.local', pagina: '0',
+    }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(todos().getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText('Proveedor: Yale')).toBeTruthy()
 
     // One from before its time was saved: the whole month
     cleanup()
     respuestas[URL] = [{ periodo: '2026-12-01' }]
     abrir(<Movimientos />, '/movimientos')
-    expect(await screen.findByText('2 movimientos')).toBeTruthy()
+    await screen.findByText('2 movimientos')
+    expect(consulta().desde).toBe(new Date('2026-12-01T00:00').toISOString())
+  } finally {
+    delete respuestas[URL]
+  }
+})
+
+test('los artículos archivados siguen en los movimientos y en su filtro, y no se ofrecen al registrar', async () => {
+  const URL = '/api/v1/articulos'
+  const antes = respuestas[URL] as object[]
+  try {
+    // Candado has a movement
+    respuestas[URL] = antes.map((articulo) => 'id' in articulo && articulo.id === 10 ? { ...articulo, estado: 'inactivo' } : articulo)
+    abrir(<Movimientos />, '/movimientos')
+    expect(await screen.findByText('4 × Candado')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
+    await elegir('Productos', 'C1 - Candado')
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    await waitFor(() => expect(consulta().articulo).toBe('10'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar movimiento' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Entrada/ }))
+    const articulo = await screen.findByRole('combobox', { name: /Artículo/ })
+    fireEvent.mouseDown(articulo)
+    expect(await screen.findAllByRole('option')).toHaveLength(antes.length - 1)
+    // It exists: says so instead of offering to add it again
+    fireEvent.change(articulo, { target: { value: 'candado' } })
+    expect(await screen.findByText('Ese artículo está archivado')).toBeTruthy()
+    expect(screen.queryByRole('option')).toBeNull()
+  } finally {
+    respuestas[URL] = antes
+  }
+})
+
+/** The page reaches the end of the list */
+let llegarAlFinal: () => void
+class ObservadorDePrueba {
+  constructor(avisar: (entradas: { isIntersecting: boolean }[]) => void) { llegarAlFinal = () => act(() => avisar([{ isIntersecting: true }])) }
+  observe() {}
+  disconnect() {}
+}
+
+test('al llegar al final se piden más movimientos', async () => {
+  vi.stubGlobal('IntersectionObserver', ObservadorDePrueba)
+  const URL = '/api/v1/movimientos'
+  const antes = respuestas[URL]
+  const pagina = (desde: number, cuantos: number) => ({ total: 52, movimientos: Array.from({ length: cuantos }, (_, i) => (
+    { id: desde + i, fecha: '2026-12-20T15:00:00Z', tipo: 'venta', almacenOrigenId: 1, lineas: [{ articuloId: 10, cantidad: 1 }] })) })
+  try {
+    respuestas[URL] = pagina(1, 50)
+    abrir(<Movimientos />, '/movimientos')
+    await screen.findByText('52 movimientos')
+    await screen.findByRole('button', { name: 'Ver Venta n.º 50' })
+    respuestas[URL] = pagina(51, 2)
+    llegarAlFinal()
+    await screen.findByRole('button', { name: 'Ver Venta n.º 52' })
+    expect(consulta()).toEqual({ pagina: '1' })
+    expect(screen.queryByRole('button', { name: 'Mostrar más' })).toBeNull()
+  } finally {
+    respuestas[URL] = antes
+  }
+})
+
+test('una lista larga se muestra por partes, y entera al imprimir', async () => {
+  vi.stubGlobal('IntersectionObserver', ObservadorDePrueba)
+  const URL = '/api/v1/stock-mensual'
+  try {
+    respuestas[URL] = Array.from({ length: 120 }, (_, i) => ({ periodo: '2026-12-01', articuloId: i, almacenId: 1, sku: `S${i}`, articulo: 'Candado', almacen: 'Local', cantidad: 1, valor: 1 }))
+    abrir(<Cierre />, '/inventario-fisico/2026-12')
+    const filas = () => screen.getAllByText(/^S\d+$/).length
+    await screen.findByText('S0')
+    expect(filas()).toBe(50)
+    llegarAlFinal()
+    expect(filas()).toBe(100)
+    act(() => { window.dispatchEvent(new Event('beforeprint')) })
+    expect(filas()).toBe(120)
+    act(() => { window.dispatchEvent(new Event('afterprint')) })
+    expect(filas()).toBe(100)
+    llegarAlFinal()
+    expect(filas()).toBe(120)
+    expect(screen.queryByRole('button', { name: 'Mostrar más' })).toBeNull()
+  } finally {
+    delete respuestas[URL]
+  }
+})
+
+test('eliminar un artículo avisa si se eliminó o si quedó archivado', async () => {
+  const avisos: string[] = []
+  const dejarDeEscuchar = onToast(({ text }) => avisos.push(text))
+  const queryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const eliminar = async () => {
+    const router = createMemoryRouter([{ path: '/inventario/:sku', element: <ArticuloResumen /> }, { path: '*', element: null }], { initialEntries: ['/inventario/C1'] })
+    render(<QueryClientProvider client={queryClient()}><RouterProvider router={router} /></QueryClientProvider>)
+    await screen.findByRole('heading', { name: 'Candado' })
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar artículo' }))
+    const dialogo = within(await screen.findByRole('dialog'))
+    expect(pedidos.some(({ metodo }) => metodo === 'DELETE')).toBe(false)
+    fireEvent.click(dialogo.getByRole('button', { name: 'Eliminar artículo' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inventario'))
+    expect(pedidos.some(({ url, metodo }) => url === '/api/v1/articulos/10' && metodo === 'DELETE')).toBe(true)
+    cleanup()
+    pedidos.length = 0
+  }
+  const normal = globalThis.fetch
+  const responder = (respuesta: () => Response) => vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const otra = await normal(url, init)
+    return init?.method === 'DELETE' ? respuesta() : otra
+  })
+  try {
+    responder(() => new Response(null, { status: 204 }))
+    await eliminar()
+    responder(() => Response.json({ id: 10, nombre: 'Candado', estado: 'inactivo' }))
+    await eliminar()
+    expect(avisos).toEqual(['Artículo eliminado', 'Candado tiene movimientos o cierres registrados. Se archivó en lugar de eliminarse.'])
+  } finally {
+    dejarDeEscuchar()
+  }
+})
+
+test('los textos tienen un límite y muestran cuánto se escribió', async () => {
+  abrir(<Articulo />, '/inventario/nuevo')
+  const nombre = await screen.findByLabelText<HTMLInputElement>(/^Nombre/)
+  expect(nombre.maxLength).toBe(250)
+  const contador = () => document.getElementById(nombre.getAttribute('aria-describedby')!)!.textContent
+  expect(contador()).toBe('0/250')
+  escribir(/^Nombre/, 'Candado')
+  expect(contador()).toBe('7/250')
+})
+
+test('solo un administrador ve cómo cambiar a los usuarios', async () => {
+  const URL = '/api/v1/user'
+  const usuarios = (admin: boolean) => [
+    { publicId: 'a', name: 'Ana', email: 'ana@test.local', google: false, admin }, { publicId: 'b', name: 'Beto', email: 'beto@test.local', google: true, admin: true }]
+  localStorage.setItem('session', JSON.stringify({ token: 'x', name: 'Ana', email: 'ana@test.local' }))
+  try {
+    respuestas[URL] = usuarios(false)
+    abrir(<Personal />, '/personal')
+    expect(await screen.findByText('Beto')).toBeTruthy()
+    expect(screen.queryAllByRole('button')).toEqual([])
+
+    cleanup()
+    respuestas[URL] = usuarios(true)
+    abrir(<Personal />, '/personal')
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Beto' }))
+    // Editing an administrator the notice is there, and it goes away with the type
+    expect(screen.getByRole('alert').textContent).toContain('Los administradores pueden agregar')
+    await elegir(/Tipo/, 'Personal')
+    expect(screen.queryByRole('alert')).toBeNull()
+    // Only the name changes without the password
+    escribir(/^Contraseña actual/, 'mi clave')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await enviado('/api/v1/user/b')).toEqual({ name: 'Beto', email: 'beto@test.local', admin: false, currentPassword: 'mi clave' })
+
+    cleanup()
+    pedidos.length = 0
+    abrir(<Personal />, '/personal')
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Beto' }))
+    expect(screen.queryByLabelText(/^Contraseña actual/)).toBeNull()
+    escribir(/^Nombre/, 'Alberto')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await enviado('/api/v1/user/b')).toEqual({ name: 'Alberto', email: 'beto@test.local', admin: true })
   } finally {
     delete respuestas[URL]
   }

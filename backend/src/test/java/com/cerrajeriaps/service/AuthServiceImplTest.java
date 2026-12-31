@@ -131,6 +131,7 @@ class AuthServiceImplTest {
         Mockito.verify(userRepository).save(user.capture());
         assertEquals("ana@test.com", user.getValue().getEmail());
         assertEquals("hash", user.getValue().getPassword());
+        assertTrue(user.getValue().isAdmin());
 
         when(userRepository.count()).thenReturn(1L);
         assertSetupFails(HttpStatus.CONFLICT, () -> service.requestSetup(request));

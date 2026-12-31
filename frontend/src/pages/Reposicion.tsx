@@ -19,11 +19,13 @@ import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
+import { descargarCsv } from '../csv'
 import { api } from '../api'
 import { rutaArticulo } from '../articulos'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
+import { usePorPartes } from '../usePorPartes'
 
 type AlertaReposicion = {
   articuloId: number
@@ -78,7 +80,10 @@ export default function Reposicion() {
     queryFn: () => api<SugerenciaCompra[]>('/api/v1/reposicion/sugerencias'),
   })
 
-  function descargarCsv() {
+  const alertasPorPartes = usePorPartes(alertas.data)
+  const sugerenciasPorPartes = usePorPartes(sugerencias.data)
+
+  function descargar() {
     const rows = [
       ['Tipo', 'SKU', 'Artículo', 'Marca', 'Estado', 'Stock', 'Stock mínimo', 'Cantidad para mínimo',
         'Proveedor', 'Demanda diaria', 'Plazo (días)', 'Punto de reposición', 'Stock objetivo', 'Comprar', 'Frecuencia estimada (días)'],
@@ -95,13 +100,7 @@ export default function Reposicion() {
         item.stockObjetivo, item.cantidadComprar, item.diasFrecuenciaEstimada,
       ]),
     ]
-    const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'alertas-reposicion.csv'
-    link.click()
-    URL.revokeObjectURL(url)
+    descargarCsv('alertas-reposicion.csv', rows)
   }
 
   if (alertas.isError || sugerencias.isError) {
@@ -118,7 +117,7 @@ export default function Reposicion() {
   return (
     <>
       <PageHeader
-        action={<Button variant="outlined" onClick={descargarCsv} disabled={!alertas.data?.length}>Descargar planilla</Button>}
+        action={<Button variant="outlined" onClick={descargar} disabled={!alertas.data?.length}>Descargar planilla</Button>}
       />
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 3 }}>

@@ -46,7 +46,7 @@ public class MailServiceImpl implements MailService {
     }
 
     /** nginx serves the domain with HTTPS; a host with a port is the frontend itself, without HTTPS. */
-    static String publicUrl(String webUrl, int webPort) {
+    public static String publicUrl(String webUrl, int webPort) {
         if (webUrl.equals("localhost")) {
             return "http://localhost:" + webPort;
         }
@@ -74,6 +74,13 @@ public class MailServiceImpl implements MailService {
     public void sendEmailChangeNotice(User user) {
         send("cancelar-email.html", user, user.getEmail(),
                 "/cancelar-email#" + jwtService.generateEmailChangeToken(user, true, Duration.ofDays(7)), "7 días");
+    }
+
+    // Without the new address: the previous one can be a mistake, of somebody else
+    @Async
+    @Override
+    public void sendEmailChanged(User user, String previousEmail) {
+        send("email-cambiado.html", user, previousEmail, "/login", "");
     }
 
     @Async

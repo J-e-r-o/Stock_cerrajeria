@@ -29,7 +29,8 @@ Stack: React Router, Material UI y TanStack Query. El diseño sigue a [cerrajeri
 Con Docker se levanta todo junto (base de datos, backend y frontend):
 
 ```sh
-cp .env.example .env   # obligatorio: completar ADMIN_EMAIL y ADMIN_PASSWORD (en prod: MAIL_USERNAME y MAIL_PASSWORD)
+cp .env.example .env   # obligatorio: completar DB_PASSWORD, y MAIL_USERNAME y MAIL_PASSWORD (para desarrollar: COMPOSE_PROFILES=dev, ADMIN_EMAIL y ADMIN_PASSWORD)
+chmod 600 .env
 docker compose up -d --build
 ```
 
@@ -44,6 +45,14 @@ docker compose up -d --build app        # en prod: app-prod
 | `web` | http://localhost:3000 (`WEB_PORT`) | Frontend: `frontend/dist/` servido con [`serve`](https://github.com/vercel/serve) |
 | `app` | http://localhost:8080 (`SERVER_PORT`) | API Spring Boot |
 | `db` | `localhost:5432` (`DB_PORT`) | PostgreSQL 19 |
+
+Los datos de PostgreSQL se guardan en `data/`, en la raíz del proyecto (fuera de git). Antes estaban en el volumen `cerrajeria_pgdata`; para traerlos, con `data/` todavía sin crear:
+
+```sh
+docker compose down
+docker run --rm -v cerrajeria_pgdata:/de:ro -v "$PWD/data":/a postgres:19 cp -a /de/. /a/
+docker compose up -d
+```
 
 Con el perfil `prod`, `ADMIN_*` no se usa: mientras no haya usuarios, el primero se crea desde un enlace que imprime el backend al arrancar. Ahí se cargan nombre, email y contraseña, y el usuario se crea recién al confirmar desde el enlace que llega a ese email. El enlace usa `WEB_URL` y cambia en cada arranque: `docker compose --profile prod logs app-prod | grep Enlace`.
 
@@ -93,7 +102,7 @@ Los diseños están en `backend/src/main/resources/correos/`:
 |---|---|
 | `estilos.css` | Colores, letras y espacios de todos los correos |
 | `base.html` | Estructura común: encabezado con logo y pie |
-| `confirmar-cuenta.html`, `invitacion.html`, `recuperar.html`, `confirmar-email.html`, `cancelar-email.html` | Texto de cada correo; la primera línea es el asunto |
+| `confirmar-cuenta.html`, `invitacion.html`, `recuperar.html`, `confirmar-email.html`, `cancelar-email.html`, `email-cambiado.html` | Texto de cada correo; la primera línea es el asunto |
 | `logo.png` | Logo del encabezado |
 
 Se pueden usar `{{nombre}}`, `{{email}}`, `{{emailNuevo}}` (solo en los de cambio de email), `{{enlace}}` y `{{vencimiento}}`. Los cambios se aplican al reconstruir (`docker compose up -d --build`, con `--profile prod` si corresponde).
@@ -115,8 +124,8 @@ Si `GOOGLE_CLIENT_ID` está vacío, la opción no aparece.
 
 | Perfil | Cómo activarlo | Notas |
 |---|---|---|
-| `dev` | por defecto (`COMPOSE_PROFILES=dev` en `.env`) | SQL en consola, Swagger activo |
-| `prod` | `docker compose --profile prod up --build`, o `COMPOSE_PROFILES=prod` en `.env`; sin Docker, `SPRING_PROFILES_ACTIVE=prod` | Sin Swagger, credenciales de BD obligatorias, el primer usuario se crea desde el frontend |
+| `dev` | `COMPOSE_PROFILES=dev` en `.env`; sin Docker, `./mvnw spring-boot:run`, o `SPRING_PROFILES_ACTIVE=dev` en el IDE | SQL en consola, Swagger activo |
+| `prod` | por defecto (`COMPOSE_PROFILES=prod` en `.env.example`), o `docker compose --profile prod up --build` | Sin Swagger, credenciales de BD obligatorias, el primer usuario se crea desde el frontend |
 
 ## Cambios en la base de datos
 
@@ -141,5 +150,5 @@ El formulario ya aparece con la conexión a PostgreSQL del backend; solo hay que
 |---|---|
 | Driver Class | `org.postgresql.Driver` |
 | JDBC URL | `jdbc:postgresql://db:5432/backend` con `docker compose`; `jdbc:postgresql://localhost:5432/backend` si el backend corre fuera de Docker |
-| User Name / Password | `DB_USERNAME` / `DB_PASSWORD` (por defecto `postgres` / `postgres`) |
+| User Name / Password | `DB_USERNAME` / `DB_PASSWORD` (los de `.env`) |
 

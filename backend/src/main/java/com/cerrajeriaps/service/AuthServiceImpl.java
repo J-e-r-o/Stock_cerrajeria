@@ -57,8 +57,10 @@ public class AuthServiceImpl implements AuthService {
 
     private record LoginAttempts(int count, Instant since) { }
 
-    // By email and not by IP: behind nginx and Docker every request comes from the same address
-    private final Map<String, LoginAttempts> loginAttempts = new ConcurrentHashMap<>();
+    private record LoginSource(String email, String ip) { }
+
+    // By email and IP: with the email alone, anyone could block the login of another person
+    private final Map<LoginSource, LoginAttempts> loginAttempts = new ConcurrentHashMap<>();
 
     // shortcut: both maps are kept in memory, move to the database if the backend ever runs in more than one instance
     private final Map<String, Instant> lastResetMail = new HashMap<>();
@@ -87,9 +89,10 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public LoginResponse login(LoginRequest request) {
+    public LoginResponse login(LoginRequest request, String ip) {
+        LoginSource source = new LoginSource(request.getEmail(), ip);
 
-        if (!canTryLogin(request.getEmail())) {
+        if (!canTryLogin(source)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Demasiados intentos. Intente de nuevo en " + LOGIN_WINDOW.toMinutes() + " minutos.");
         }
@@ -108,7 +111,7 @@ public class AuthServiceImpl implements AuthService {
                     "Email o contraseña incorrectos. Si no puede ingresar, elija otra desde «¿Olvidó su contraseña?»");
         }
         userRepository.clearFailedPasswords(user.getId());
-        loginAttempts.remove(request.getEmail());
+        loginAttempts.remove(source);
 
         return openSession(user);
     }
@@ -133,10 +136,10 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /** Counted before checking the password, so simultaneous attempts cannot exceed the limit. */
-    private boolean canTryLogin(String email) {
+    private boolean canTryLogin(LoginSource source) {
         Instant now = Instant.now();
         loginAttempts.values().removeIf(attempts -> attempts.since().plus(LOGIN_WINDOW).isBefore(now));
-        return loginAttempts.merge(email, new LoginAttempts(1, now),
+        return loginAttempts.merge(source, new LoginAttempts(1, now),
                 (old, first) -> new LoginAttempts(old.count() + 1, old.since())).count() <= MAX_LOGIN_ATTEMPTS;
     }
 
@@ -186,7 +189,7 @@ public class AuthServiceImpl implements AuthService {
         user.setHasPassword(true);
         userRepository.save(user);
         userRepository.clearFailedPasswords(user.getId());
-        loginAttempts.remove(user.getEmail());
+        loginAttempts.keySet().removeIf(source -> source.email().equals(user.getEmail()));
     }
 
     @Override
@@ -255,7 +258,7 @@ public class AuthServiceImpl implements AuthService {
         }
         NewPassword.Validator.rejectPersonal(request.getPassword(), request.getName(), request.getEmail());
         User user = User.builder().name(request.getName()).email(request.getEmail())
-                .password(passwordEncoder.encode(request.getPassword())).build();
+                .password(passwordEncoder.encode(request.getPassword())).admin(true).build();
         String token = UUID.randomUUID().toString();
         mailService.sendSetupConfirmation(user, token);
         pendingSetup = new PendingSetup(user, token, now);

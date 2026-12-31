@@ -67,7 +67,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             final String jwt = authHeader.substring(7);
             final String username = jwtService.extractUsername(jwt);
 
-            logger.info("REQUEST: {} USER: {}", request.getRequestURI(), username);
+            logger.debug("REQUEST: {} USER: {}", request.getRequestURI(), username);
 
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 

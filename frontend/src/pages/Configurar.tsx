@@ -1,10 +1,11 @@
-import { Alert, Button, Link, TextField, Typography } from '@mui/material'
+import { Alert, Button, Link, Typography } from '@mui/material'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent } from 'react'
 import { Link as RouterLink, Navigate, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api'
 import { logout } from '../auth'
 import AuthCard from '../AuthCard'
+import CampoTexto from '../CampoTexto'
 import NewPasswordFields from '../NewPasswordFields'
 import { SETUP_KEY, useSetup } from '../useSetup'
 
@@ -45,7 +46,7 @@ function Create({ code }: { code: string }) {
         </>
       ) : (
         <>
-          <TextField
+          <CampoTexto
             name="name"
             label="Nombre"
             autoComplete="name"
@@ -54,7 +55,7 @@ function Create({ code }: { code: string }) {
             fullWidth
             slotProps={{ htmlInput: { pattern: '.*\\S.*', title: 'No puede tener solo espacios' } }}
           />
-          <TextField name="email" type="email" label="Email" autoComplete="username" required fullWidth />
+          <CampoTexto name="email" type="email" label="Email" autoComplete="username" required fullWidth />
           <NewPasswordFields />
           <Button type="submit" variant="contained" size="large" loading={send.isPending} fullWidth>Enviar correo</Button>
         </>

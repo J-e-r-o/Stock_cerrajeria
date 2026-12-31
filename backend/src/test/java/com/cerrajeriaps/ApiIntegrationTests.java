@@ -43,6 +43,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -527,6 +528,65 @@ class ApiIntegrationTests {
     }
 
     @Test
+    void movementsComeInPagesAndAreFiltered() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        String url = "/api/v1/movimientos";
+        String id = String.valueOf(System.nanoTime());
+        String almacen = createdId(token, "/api/v1/almacenes", "{\"nombre\":\"PAG-A-%s\",\"estado\":\"activo\"}".formatted(id));
+        String otro = createdId(token, "/api/v1/almacenes", "{\"nombre\":\"PAG-B-%s\",\"estado\":\"activo\"}".formatted(id));
+        String proveedor = createdId(token, "/api/v1/proveedores", "{\"nombre\":\"PAG-%s\",\"plazoEntregaDias\":7,\"estado\":\"activo\"}".formatted(id));
+        String categoria = createdId(token, "/api/v1/categorias", "{\"nombre\":\"PAG-%s\"}".formatted(id));
+        String nuevo = "{\"sku\":\"PAG-%s-" + id + "\",\"nombre\":\"Candado\",\"stockMinimo\":0,\"estado\":\"activo\",\"almacenInicialId\":"
+                + almacen + ",\"stockInicial\":0,\"proveedorIds\":[" + proveedor + "],\"categoriaIds\":[" + categoria + "]}";
+        String articulo = createdId(token, "/api/v1/articulos", nuevo.formatted("A"));
+        String segundo = createdId(token, "/api/v1/articulos", nuevo.formatted("B"));
+        // 52 entradas, one each minute from 10:00 to 10:51, then a venta and a transferencia
+        for (int minuto = 0; minuto < 52; minuto++) {
+            postJson(token, url, """
+                    {"tipo":"entrada","fecha":"2031-05-10T10:%02d:00-03:00","almacenDestinoId":%s,"lineas":[{"articuloId":%s,"proveedorId":%s,"cantidad":2},{"articuloId":%s,"cantidad":1}]}
+                    """.formatted(minuto, almacen, articulo, proveedor, segundo), 201);
+        }
+        postJson(token, url, """
+                {"tipo":"venta","fecha":"2031-05-11T10:00:00-03:00","almacenOrigenId":%s,"formaPago":"tarjeta","canal":"shopify","lineas":[{"articuloId":%s,"cantidad":1}]}
+                """.formatted(almacen, articulo), 201);
+        postJson(token, url, """
+                {"tipo":"transferencia","fecha":"2031-05-12T10:00:00-03:00","almacenOrigenId":%s,"almacenDestinoId":%s,"lineas":[{"articuloId":%s,"cantidad":1}]}
+                """.formatted(almacen, otro, segundo), 201);
+
+        String propios = url + "?almacen=" + almacen;
+        // The newest first, and none twice or missing between the pages
+        String primera = getBody(token, propios);
+        String segunda = getBody(token, propios + "&pagina=1");
+        assertTrue(primera.endsWith("\"total\":54}"), primera);
+        assertTrue(segunda.endsWith("\"total\":54}"), segunda);
+        assertEquals(50, primera.split("\"fecha\"", -1).length - 1);
+        assertEquals(4, segunda.split("\"fecha\"", -1).length - 1);
+        assertTrue(primera.startsWith("{\"movimientos\":[{") && primera.indexOf("transferencia") < primera.indexOf("\"venta\""), primera);
+        assertTrue(getBody(token, propios + "&pagina=2").startsWith("{\"movimientos\":[]"));
+        // Each one with its own lines
+        assertEquals(8, segunda.split("\"articuloId\"", -1).length - 1);
+
+        String usuario = "&usuario=api@test.local";
+        for (Map.Entry<String, Integer> caso : Map.ofEntries(
+                Map.entry(propios + "&tipo=entrada" + usuario, 52), Map.entry(propios + "&usuario=nadie", 0),
+                Map.entry(propios + "&formaPago=tarjeta", 1), Map.entry(propios + "&canal=shopify", 1), Map.entry(propios + "&canal=mostrador", 0),
+                Map.entry(propios + "&cliente=999999999", 0), Map.entry(url + "?almacen=" + otro, 1),
+                Map.entry(url + "?articulo=" + articulo, 53), Map.entry(url + "?articulo=" + articulo + "&articulo=" + segundo, 54),
+                Map.entry(url + "?articulo=" + articulo + "&proveedor=" + proveedor, 52),
+                // In the same line: that supplier brought the other product
+                Map.entry(url + "?articulo=" + segundo + "&proveedor=" + proveedor, 0),
+                // From is included and until is not
+                Map.entry(propios + "&desde=2031-05-10T13:50:00.000Z&hasta=2031-05-11T13:00:00.000Z", 2)).entrySet()) {
+            String respuesta = getBody(token, caso.getKey());
+            assertTrue(respuesta.endsWith("\"total\":" + caso.getValue() + "}"), caso.getKey() + ": " + respuesta);
+        }
+        assertTrue(getBody(token, url + "/usuarios").contains("\"usuario\":\"api@test.local\""));
+        for (String mal : List.of("pagina=-1", "desde=ayer", "almacen=x")) {
+            mvc.perform(get(url + "?" + mal).header("Authorization", token)).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void userChangesOwnNameAndPassword() throws Exception {
         String email = "ajustes-" + System.nanoTime() + "@test.local";
         createUser(login("api@test.local", "test-password"), """
@@ -534,7 +594,9 @@ class ApiIntegrationTests {
                 """.formatted(email), 201);
         String token = login(email, "clave-larga-vieja");
 
-        assertTrue(updateMe(token, "{\"name\":\"Despues\"}", 200).contains("Despues"));
+        String renamed = updateMe(token, "{\"name\":\"Despues\"}", 200);
+        // Without a new token: a stolen session could renew itself forever
+        assertTrue(renamed.contains("Despues") && renamed.contains("\"token\":null"), renamed);
         login(email, "clave-larga-vieja");
 
         updateMe(token, "{\"name\":\" \"}", 400);
@@ -774,28 +836,95 @@ class ApiIntegrationTests {
     }
 
     @Test
-    void anyUserManagesTheOthers() throws Exception {
+    void onlyAdminsManageTheOthers() throws Exception {
         String id = String.valueOf(System.nanoTime());
-        String invited = "invitado-comun-" + id + "@test.local";
+        String staff = "personal-" + id + "@test.local";
         String other = "otro-" + id + "@test.local";
-        createUser(login("api@test.local", "test-password"), """
-                {"name":"Invitado","email":"%s","password":"clave-larga-de-ana"}
-                """.formatted(invited), 201);
-        String token = login(invited, "clave-larga-de-ana");
+        String first = login("api@test.local", "test-password");
+        createUser(first, "{\"name\":\"Personal\",\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(staff), 201);
+        String token = login(staff, "clave-larga-de-ana");
+        String create = "{\"name\":\"Otro\",\"email\":\"%s\",\"password\":\"clave-larga-de-otro\",\"admin\":true,\"currentPassword\":\"clave-larga-de-ana\"}".formatted(other);
 
-        mvc.perform(get("/api/v1/user").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
-        createUser(token, "{\"name\":\"Otro\",\"email\":\"%s\",\"password\":\"clave-larga-de-otro\"}".formatted(other), 201);
+        // Staff sees the list and changes its own data, and nothing else
+        assertTrue(getBody("Bearer " + token, "/api/v1/user").contains(staff));
+        createUser(token, create, 403);
+        updateUser(token, userUrl("api@test.local"), "{\"email\":\"robado@test.local\"}", 403);
+        updateUser(token, userUrl(staff), "{\"admin\":true}", 403);
+        deleteUser(token, userUrl("api@test.local"), 403);
+        deleteUser(token, userUrl("api@test.local") + "/google", 403);
+        updateMe(token, "{\"name\":\"Ana\",\"admin\":true}", 200);
+        assertFalse(userRepository.findByEmail(staff).orElseThrow().isAdmin());
+
+        // With the same session: it is read in every request
+        updateUser(first, userUrl(staff), "{\"admin\":true}", 400);
+        updateUser(first, userUrl(staff), "{\"admin\":true,\"currentPassword\":\"mala\"}", 400);
+        assertFalse(userRepository.findByEmail(staff).orElseThrow().isAdmin());
+        updateUser(first, userUrl(staff), "{\"admin\":true,\"currentPassword\":\"test-password\"}", 200);
+        createUser(token, create.replace("clave-larga-de-ana", "mala"), 400);
+        createUser(token, create, 201);
+        assertTrue(userRepository.findByEmail(other).orElseThrow().isAdmin());
         String url = userUrl(other);
-        updateUser(token, url, "{\"email\":\"api@test.local\"}", 400);
+        updateUser(token, url, "{\"email\":\"api@test.local\",\"currentPassword\":\"clave-larga-de-ana\"}", 400);
         updateUser(token, url, "{\"name\":\"Cambiado\"}", 200);
+        assertTrue(userRepository.findByEmail(other).orElseThrow().isAdmin());
         // Neither the password of another user nor the own one without the current password
         updateUser(token, url, "{\"password\":\"clave-larga-robada\"}", 400);
-        updateUser(token, userUrl(invited), "{\"password\":\"clave-larga-robada\"}", 400);
+        updateUser(token, userUrl(staff), "{\"password\":\"clave-larga-robada\"}", 400);
         login(other, "clave-larga-de-otro");
-        login(invited, "clave-larga-de-ana");
+        login(staff, "clave-larga-de-ana");
         deleteUser(token, url, 204);
         deleteUser(token, url, 404);
         updateUser(token, url, "{\"name\":\"Nadie\"}", 404);
+
+        updateUser(token, userUrl(staff), "{\"admin\":false}", 409);
+        updateUser(first, userUrl(staff), "{\"admin\":false,\"currentPassword\":\"test-password\"}", 200);
+        createUser(token, create, 403);
+    }
+
+    @Test
+    void adminConfirmsToChangeAnEmailAndThePreviousOneIsTold() throws Exception {
+        String email = "aviso-" + System.nanoTime() + "@test.local";
+        String admin = login("api@test.local", "test-password");
+        createUser(admin, "{\"name\":\"Ana\",\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(email), 201);
+        String change = "{\"email\":\"%s\"%s}";
+
+        updateUser(admin, userUrl(email), change.formatted("nuevo-" + email, ""), 400);
+        // Nor its own, which would skip Ajustes
+        updateUser(admin, userUrl("api@test.local"), change.formatted("robado@test.local", ""), 400);
+        assertTrue(userRepository.existsByEmail(email) && userRepository.existsByEmail("api@test.local"));
+
+        updateUser(admin, userUrl(email), change.formatted("nuevo-" + email, ",\"currentPassword\":\"test-password\""), 200);
+        login("nuevo-" + email, "clave-larga-de-ana");
+        MimeMessage mail = mails(1).getFirst();
+        assertEquals(email, mail.getAllRecipients()[0].toString());
+        assertFalse(html(mail).contains("nuevo-") || html(mail).contains("{{"));
+    }
+
+    @Test
+    void onlyAdminsAndItsOwnerSeeAPendingEmail() throws Exception {
+        String id = System.nanoTime() + "@test.local";
+        String admin = login("api@test.local", "test-password");
+        for (String name : List.of("uno-", "dos-")) {
+            createUser(admin, "{\"name\":\"Ana\",\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(name + id), 201);
+        }
+        String owner = login("uno-" + id, "clave-larga-de-ana");
+        updateMe(owner, "{\"email\":\"pendiente-%s\",\"currentPassword\":\"clave-larga-de-ana\"}".formatted(id), 200);
+
+        assertTrue(getBody("Bearer " + owner, "/api/v1/user").contains("pendiente-" + id));
+        assertTrue(getBody("Bearer " + admin, "/api/v1/user").contains("pendiente-" + id));
+        assertFalse(getBody("Bearer " + login("dos-" + id, "clave-larga-de-ana"), "/api/v1/user").contains("pendiente-" + id));
+    }
+
+    @Test
+    void imageAddressesAndFormulasAreChecked() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        String articulo = "{\"sku\":\"IMG-" + System.nanoTime() + "-%s\",\"nombre\":\"X\",\"stockMinimo\":0,\"estado\":\"activo\",\"stockInicial\":0,\"imagenUrl\":\"%s\"}";
+        for (String mala : List.of("javascript:x", "data:image/png;base64,AA", "//otro.test/a.png", "/api/v1/user", "https://a b")) {
+            String error = postJson(token, "/api/v1/articulos", articulo.formatted("M", mala), 400);
+            assertTrue(error.contains("imagenUrl"), error);
+        }
+        String larga = "compra" + " + 1".repeat(70);
+        putFormulas(token, "{\"formulaTarjeta\":\"" + larga + "\",\"formulaEfectivo\":\"compra\"}", 400);
     }
 
     @Test
@@ -867,6 +996,11 @@ class ApiIntegrationTests {
             failedLogin(each, 429);
         }
         postAuth("login", "{\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(email), 429);
+        // Who fails does not block the login from another place
+        mvc.perform(post("/api/v1/auth/login").with(request -> { request.setRemoteAddr("203.0.113.7"); return request; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"clave-larga-de-ana\"}".formatted(email)))
+                .andExpect(status().isOk());
         login("api@test.local", "test-password");
     }
 
@@ -901,7 +1035,11 @@ class ApiIntegrationTests {
                 .andReturn().getResponse().getContentAsString();
     }
 
+    /** Confirms with the password of api@test.local, unless the body has another one. */
     private void createUser(String token, String body, int expectedStatus) throws Exception {
+        if (!body.contains("currentPassword")) {
+            body = body.replaceFirst("\\{", "{\"currentPassword\":\"test-password\",");
+        }
         mvc.perform(post("/api/v1/user/create")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -998,6 +1136,50 @@ class ApiIntegrationTests {
             String empty = saveContact(put(url), token, ",\"telefonos\":[]", 200);
             assertTrue(empty.contains("\"telefonos\":[]"), empty);
         }
+    }
+
+    @Test
+    void anArticleIsDeletedUnlessTheHistoryNeedsItAndThenItIsArchived() throws Exception {
+        String token = "Bearer " + login("api@test.local", "test-password");
+        String marca = "DEL" + System.nanoTime();
+        String almacen = createdId(token, "/api/v1/almacenes", "{\"nombre\":\"%s\",\"estado\":\"activo\"}".formatted(marca));
+        String proveedor = createdId(token, "/api/v1/proveedores",
+                "{\"nombre\":\"%s\",\"plazoEntregaDias\":7,\"estado\":\"activo\"}".formatted(marca));
+        String categoria = createdId(token, "/api/v1/categorias", "{\"nombre\":\"%s\"}".formatted(marca));
+        String articulo = "{\"sku\":\"" + marca + "-%d\",\"nombre\":\"Candado\",\"stockMinimo\":0,\"estado\":\"activo\",\"almacenInicialId\":"
+                + almacen + ",\"stockInicial\":%d,\"proveedorIds\":[" + proveedor + "],\"categoriaIds\":[" + categoria + "]}";
+        String url = "/api/v1/articulos/";
+        String nuevo = createdId(token, "/api/v1/articulos", articulo.formatted(1, 4));
+        String cerradoEnCero = createdId(token, "/api/v1/articulos", articulo.formatted(2, 0));
+        String cerradoConStock = createdId(token, "/api/v1/articulos", articulo.formatted(3, 4));
+        String movido = createdId(token, "/api/v1/articulos", articulo.formatted(4, 4));
+        jdbc.update("insert into stock_mensual (almacen_id, articulo_id, periodo, cantidad, valor) values (?, ?, '2020-01-01', 0, 0), (?, ?, '2020-01-01', 4, 0)",
+                Long.valueOf(almacen), Long.valueOf(cerradoEnCero), Long.valueOf(almacen), Long.valueOf(cerradoConStock));
+        mvc.perform(post("/api/v1/movimientos").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tipo\":\"venta\",\"almacenOrigenId\":%s,\"lineas\":[{\"articuloId\":%s,\"cantidad\":1}]}".formatted(almacen, movido)))
+                .andExpect(status().isCreated());
+
+        for (String id : List.of(nuevo, cerradoEnCero)) {
+            mvc.perform(delete(url + id).header("Authorization", token)).andExpect(status().isNoContent());
+            mvc.perform(get(url + id).header("Authorization", token)).andExpect(status().isNotFound());
+            for (String tabla : List.of("stock", "stock_mensual", "articulo_categoria", "articulo_proveedor")) {
+                assertEquals(0, jdbc.queryForObject("select count(*) from " + tabla + " where articulo_id = ?", Integer.class, Long.valueOf(id)), tabla);
+            }
+        }
+        for (String id : List.of(cerradoConStock, movido)) {
+            String respuesta = mvc.perform(delete(url + id).header("Authorization", token))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertTrue(respuesta.contains("\"estado\":\"inactivo\""), respuesta);
+            assertTrue(getBody(token, url + id).contains("\"estado\":\"inactivo\""));
+            assertEquals(1, jdbc.queryForObject("select count(*) from stock where articulo_id = ?", Integer.class, Long.valueOf(id)));
+        }
+        mvc.perform(delete(url + nuevo).header("Authorization", token)).andExpect(status().isNotFound());
+    }
+
+    private String createdId(String token, String url, String body) throws Exception {
+        return mvc.perform(post(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString().replaceAll(".*\"id\":(\\d+).*", "$1");
     }
 
     /** plazoEntregaDias is only of the suppliers: the clients ignore it */

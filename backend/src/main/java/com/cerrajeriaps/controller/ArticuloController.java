@@ -53,9 +53,9 @@ public class ArticuloController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        service.delete(id);
+    public ResponseEntity<ArticuloResponse> delete(@PathVariable Long id) {
+        var archivado = service.delete(id);
         messaging.convertAndSend("/topic/stock", "changed");
-        return ResponseEntity.noContent().build();
+        return archivado.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 }

@@ -1,9 +1,10 @@
 import AddPhotoAlternateOutlined from '@mui/icons-material/AddPhotoAlternateOutlined'
 import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined'
-import { Alert, Box, Button, DialogActions, DialogContent, DialogTitle, Divider, Stack, TextField } from '@mui/material'
+import { Alert, Box, Button, DialogActions, DialogContent, DialogTitle, Divider, Stack } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { API, api } from './api'
+import CampoTexto from './CampoTexto'
 import FormDialog from './FormDialog'
 
 const MAX_LADO = 1000
@@ -103,14 +104,15 @@ function Elegir({ onCancel, onElegida }: { onCancel: () => void; onElegida: (url
               sx={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
           </Button>
           <Divider>o</Divider>
-          <TextField
+          <CampoTexto
             label="Dirección web de la imagen"
             placeholder="https://"
             value={web}
             onChange={(event) => { setWeb(event.target.value); setFoto(undefined); setError('') }}
             error={!!web && !src}
             helperText={web && !src ? 'Debe empezar con http:// o https://' : undefined}
-            slotProps={{ htmlInput: { maxLength: 2048, inputMode: 'url' } }}
+            limite={2048}
+            slotProps={{ htmlInput: { inputMode: 'url' } }}
           />
           {error && <Alert severity="error">{error}</Alert>}
           {src && !error && (

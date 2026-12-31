@@ -29,14 +29,16 @@ import PointOfSaleOutlined from '@mui/icons-material/PointOfSaleOutlined'
 import ReportProblemOutlined from '@mui/icons-material/ReportProblemOutlined'
 import SwapHoriz from '@mui/icons-material/SwapHoriz'
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import { enPesos, usePreciosConfig } from '../articulos'
 import Buscador from '../Buscador'
 import CampoNumero from '../CampoNumero'
-import { cumple, quien, SIN_FILTRO, type Filtro } from '../filtroMovimientos'
+import CargarMas from '../CargarMas'
+import { parametros, SIN_FILTRO, type Filtro } from '../filtroMovimientos'
+import CampoTexto from '../CampoTexto'
 import FormDialog from '../FormDialog'
 import { CANALES, cuenta, dolares, fecha as dia, fechaHora, PAGOS, pesos, TIPOS } from '../format'
 import LoadError from '../LoadError'
@@ -131,10 +133,8 @@ export default function Movimientos() {
     tipo: tipoSeleccionado, almacen, pago, lineas, siguienteLinea, cliente, moneda, cotizacion,
     textos: Object.fromEntries(new FormData(form.current!)) as Record<string, string>,
   }))
-  const movimientos = useQuery({ queryKey: ['movimientos'], queryFn: () => api<Movimiento[]>('/api/v1/movimientos') })
   const cierres = useQuery({ queryKey: ['stock-mensual'], queryFn: () => api<Cierre[]>('/api/v1/stock-mensual/cierres') })
-  // Apart from the dates of the filter: it is the exact moment, and they only have the minute
-  const [desdeCierre, setDesdeCierre] = useState(true)
+  const [todos, setTodos] = useState(false)
   const [filtro, setFiltro] = useState(SIN_FILTRO)
   const [filtrar, setFiltrar] = useState(false)
   const almacenes = useQuery({ queryKey: ['almacenes'], queryFn: () => api<Almacen[]>('/api/v1/almacenes') })
@@ -144,8 +144,7 @@ export default function Movimientos() {
   const proveedores = useQuery({ queryKey: ['proveedores'], queryFn: () => api<Opcion[]>('/api/v1/proveedores') })
   const stock = useQuery({ queryKey: ['stock'], queryFn: () => api<Stock[]>('/api/v1/stock') })
   const config = usePreciosConfig()
-  const inactivos = articulos.data?.filter(({ estado }) => estado === 'inactivo').map(({ id }) => id)
-  const opciones = articulos.data?.map(({ id, sku, nombre }) => ({ id, sku, nombre: inactivos?.includes(id) ? `${nombre} (inactivo)` : nombre }))
+  const archivados = articulos.data?.filter(({ estado }) => estado === 'inactivo').map(({ id }) => id) ?? []
   const tipoActual: Tipo | undefined = tipos[tipoSeleccionado]
   // An ajuste can find that nothing is left
   const enDolares = tipoSeleccionado === 'entrada' && moneda === 'dolares'
@@ -155,33 +154,36 @@ export default function Movimientos() {
   const ultimoCierre = cierres.data?.[0]
   // Of the ones from before the time was saved only the month is known: better to show too much than to hide some
   const inicio = ultimoCierre && new Date(ultimoCierre.cerrado ?? `${ultimoCierre.periodo}T00:00`)
-  const inicioEnCampos = desdeCierre && inicio
-    ? { desde: inicio.toLocaleDateString('sv-SE'), horaDesde: inicio.toLocaleTimeString('sv-SE', { timeStyle: 'short' }) }
-    : undefined
-
-  function ver(cierre: boolean) {
-    setDesdeCierre(cierre)
-    setFiltro(SIN_FILTRO)
-  }
+  // With nothing chosen, the ones after the last closing. A filter looks in all of them
+  const params = parametros(filtro)
+  const filtrado = params.size > 0
+  const soloRecientes = !todos && !filtrado && !!inicio
+  if (soloRecientes) params.set('desde', inicio.toISOString())
+  const busqueda = params.toString()
+  const movimientos = useInfiniteQuery({
+    queryKey: ['movimientos', busqueda],
+    queryFn: ({ pageParam }) => api<{ movimientos: Movimiento[]; total: number }>(`/api/v1/movimientos?${new URLSearchParams([...params, ['pagina', String(pageParam)]])}`),
+    initialPageParam: 0,
+    getNextPageParam: ({ total }, paginas) => paginas.flatMap((pagina) => pagina.movimientos).length < total ? paginas.length : undefined,
+    // The list stays while the next search loads
+    placeholderData: keepPreviousData,
+    enabled: !cierres.isLoading,
+  })
+  const autores = useQuery({ queryKey: ['movimientos', 'usuarios'], queryFn: () => api<{ usuario: string; nombre: string }[]>('/api/v1/movimientos/usuarios'), enabled: filtrar })
 
   function aplicar(nuevo: Filtro) {
-    const mismoInicio = !!inicioEnCampos && nuevo.desde === inicioEnCampos.desde && nuevo.horaDesde === inicioEnCampos.horaDesde
-    setDesdeCierre(mismoInicio)
-    setFiltro(mismoInicio ? { ...nuevo, desde: '', horaDesde: '' } : nuevo)
+    setTodos(false)
+    setFiltro(nuevo)
     setFiltrar(false)
   }
-  const cargando = movimientos.isLoading || almacenes.isLoading || articulos.isLoading || cierres.isLoading
+  const cargando = movimientos.isPending && !movimientos.isError || almacenes.isLoading || articulos.isLoading || cierres.isLoading
 
-  const recientes = movimientos.data
-    ?.filter((movimiento) => (!desdeCierre || !inicio || Date.parse(movimiento.fecha) >= inicio.getTime()) && cumple(filtro, movimiento))
-    .toSorted((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha) || b.id - a.id)
+  const lista = movimientos.data?.pages.flatMap((pagina) => pagina.movimientos)
+  const total = movimientos.data?.pages.at(-1)?.total
   const nombreAlmacen = (id?: number) =>
     id == null ? '-' : almacenes.data?.find((almacen) => almacen.id === id)?.nombre ?? id
   const nombreArticulo = (id: number) => articulos.data?.find((articulo) => articulo.id === id)?.nombre ?? `Artículo ${id}`
-  const usuarios = new Map(movimientos.data?.flatMap((movimiento) => {
-    const usuario = quien(movimiento)
-    return usuario ? [[usuario, movimiento.usuarioNombre ?? usuario] as [string, string]] : []
-  }))
+  const usuarios = new Map(autores.data?.map(({ usuario, nombre }) => [usuario, nombre]))
 
   const chip = (label: string, valor: string | undefined, quitar: Partial<Filtro>) => valor ? [{ label: `${label}: ${valor}`, quitar }] : []
   const chips = [
@@ -196,7 +198,6 @@ export default function Movimientos() {
     ...chip('Canal', CANALES[filtro.canal], { canal: '' }),
     ...chip('Usuario', filtro.usuario && (usuarios.get(filtro.usuario) ?? filtro.usuario), { usuario: '' }),
   ]
-  const verTodos = !(desdeCierre && inicio) && !chips.length
 
   const precioVenta = (articulo?: Articulo | null) =>
     (pago === 'tarjeta' ? articulo?.precioVentaTarjeta : articulo?.precioVentaEfectivo) ?? undefined
@@ -220,11 +221,11 @@ export default function Movimientos() {
     return { ids: almacenes.data?.map(({ id }) => id).filter((id) => !con.includes(id)) ?? [], texto: 'Ningún almacén tiene stock de todos los productos elegidos' }
   }
 
-  function articulosSinStock(linea: Linea) {
-    if (!sale) return undefined
+  function articulosOcultos(linea: Linea) {
+    if (!sale) return { ids: archivados, texto: 'Ese artículo está archivado' }
     const posibles = almacen.origen ? [Number(almacen.origen)] : almacenesCon(lineas.filter(({ key }) => key !== linea.key))
     return {
-      ids: articulos.data?.map(({ id }) => id).filter((id) => !posibles.some((almacenId) => hay(id, almacenId) > 0)) ?? [],
+      ids: articulos.data?.map(({ id }) => id).filter((id) => archivados.includes(id) || !posibles.some((almacenId) => hay(id, almacenId) > 0)) ?? [],
       texto: almacen.origen ? `No hay stock en ${nombreAlmacen(Number(almacen.origen))}` : 'No hay stock',
     }
   }
@@ -409,9 +410,8 @@ export default function Movimientos() {
                           label="Artículo"
                           required
                           sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
-                          options={opciones}
-                          deshabilitadas={inactivos}
-                          ocultas={articulosSinStock(linea)}
+                          options={articulos.data}
+                          ocultas={articulosOcultos(linea)}
                           value={linea.articuloId ? [linea.articuloId] : []}
                           onChange={([articuloId]) => {
                             // Each article has its own suppliers
@@ -497,10 +497,10 @@ export default function Movimientos() {
                       </TextField>
                       <Buscador label="Cliente (opcional)" options={clientes.data} value={cliente ? [cliente] : []}
                         onChange={([id]) => setCliente(id)} agregar={agregar('cliente', 'cliente')} />
-                      <TextField name="nroOrden" slotProps={{ htmlInput: { maxLength: 255 } }} label="N.º de orden (opcional)" defaultValue={borrador?.textos.nroOrden} />
+                      <CampoTexto name="nroOrden" label="N.º de orden (opcional)" defaultValue={borrador?.textos.nroOrden} />
                     </>
                   )}
-                  <TextField name="descripcion" slotProps={{ htmlInput: { maxLength: 255 } }} label="Nota (opcional)" defaultValue={borrador?.textos.descripcion} />
+                  <CampoTexto name="descripcion" label="Nota (opcional)" defaultValue={borrador?.textos.descripcion} />
                 </Box>
               </>
             )}
@@ -514,20 +514,18 @@ export default function Movimientos() {
         </Box>
       </FormDialog>
 
-      <LoadError queries={[movimientos, almacenes, articulos, clientes, proveedores, stock, config, cierres]}>No se pudieron cargar los movimientos.</LoadError>
+      <LoadError queries={[movimientos, almacenes, articulos, clientes, proveedores, stock, config, cierres, autores]}>No se pudieron cargar los movimientos.</LoadError>
       <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', minHeight: 44, mb: 1 }}>
-        {inicio && (
-          <Button size="small" aria-pressed={desdeCierre} variant={desdeCierre ? 'contained' : 'outlined'} onClick={() => ver(true)}>Desde el último cierre</Button>
-        )}
-        <Button size="small" aria-pressed={verTodos} variant={verTodos ? 'contained' : 'outlined'} onClick={() => ver(false)}>Todos</Button>
+        {/* Pressed again, it goes back to the ones after the last closing */}
+        <Button size="small" aria-pressed={todos} variant={todos ? 'contained' : 'outlined'} onClick={() => { setTodos(!todos); setFiltro(SIN_FILTRO) }}>Todos</Button>
         <Button size="small" variant="outlined" aria-haspopup="dialog" startIcon={<FilterListOutlined />} onClick={() => setFiltrar(true)}>Filtrar</Button>
-        {!cargando && recientes && (
-          <Typography variant="body2" color="textSecondary" aria-live="polite">{recientes.length === 1 ? '1 movimiento' : `${recientes.length} movimientos`}</Typography>
+        {!cargando && total != null && (
+          <Typography variant="body2" color="textSecondary" aria-live="polite">{total === 1 ? '1 movimiento' : `${total} movimientos`}</Typography>
         )}
         {chips.map(({ label, quitar }) => <Chip key={label} label={label} onDelete={() => setFiltro({ ...filtro, ...quitar })} />)}
       </Stack>
-      <FiltroMovimientos open={filtrar} inicial={{ ...filtro, ...inicioEnCampos }} onClose={() => setFiltrar(false)} onAplicar={aplicar}
-        usuarios={usuarios} articulos={opciones} almacenes={almacenes.data} clientes={clientes.data} proveedores={proveedores.data} />
+      <FiltroMovimientos open={filtrar} inicial={filtro} onClose={() => setFiltrar(false)} onAplicar={aplicar}
+        usuarios={usuarios} articulos={articulos.data} almacenes={almacenes.data} clientes={clientes.data} proveedores={proveedores.data} />
 
       <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
         <Table>
@@ -543,7 +541,7 @@ export default function Movimientos() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {cargando ? <TableSkeleton columns={7} height={24} /> : recientes?.map((movimiento) => (
+            {cargando ? <TableSkeleton columns={7} height={24} /> : lista?.map((movimiento) => (
               <TableRow key={movimiento.id} sx={{ cursor: 'pointer' }} onClick={() => { setElegido(movimiento); setResumenAbierto(true) }}>
                 <TableCell data-label="Fecha">{fechaHora(movimiento.fecha)}</TableCell>
                 <TableCell data-label="Tipo">
@@ -579,12 +577,15 @@ export default function Movimientos() {
                 </TableCell>
               </TableRow>
             ))}
-            {!cargando && recientes?.length === 0 && (
-              <TableRow><TableCell colSpan={7} align="center">{!movimientos.data?.length ? 'Todavía no hay movimientos.' : chips.length ? 'Ningún movimiento coincide con el filtro.' : 'No hay movimientos desde el último cierre.'}</TableCell></TableRow>
+            {!cargando && lista?.length === 0 && (
+              <TableRow><TableCell colSpan={7} align="center">{filtrado ? 'Ningún movimiento coincide con el filtro.' : soloRecientes ? 'No hay movimientos recientes. Use "Todos" para ver los anteriores.' : 'Todavía no hay movimientos.'}</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
       </Paper>
+      {!cargando && movimientos.hasNextPage && (
+        <CargarMas onMas={() => { void movimientos.fetchNextPage() }} cargando={movimientos.isFetching} fallo={movimientos.isError} />
+      )}
 
       <Dialog open={resumenAbierto} onClose={() => setResumenAbierto(false)} fullWidth maxWidth="sm" aria-labelledby="titulo-resumen">
         {elegido && (

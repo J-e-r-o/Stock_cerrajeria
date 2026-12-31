@@ -126,4 +126,4 @@ movimiento 2 ajuste "\"almacenOrigenId\":$LOCAL,\"descripcion\":\"Conteo de fin 
 venta 1 "$LOCAL" mostrador "" 001:3 007:5 017:6
 venta 0 "$LOCAL" mostrador "" 010:25 006:1
 
-echo "Listo: ${#ID[@]} artículos (uno inactivo) con sus movimientos. Los códigos empiezan con PRU-."
+echo "Listo: ${#ID[@]} artículos (uno archivado) con sus movimientos. Los códigos empiezan con PRU-."

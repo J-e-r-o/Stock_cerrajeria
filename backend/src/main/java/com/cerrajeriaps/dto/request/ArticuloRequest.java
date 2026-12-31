@@ -25,6 +25,7 @@ public class ArticuloRequest {
     private String marca;
     private String descripcion;
     @Size(max = 2048)
+    @Pattern(regexp = "(?i)|https?://\\S+|/api/v1/imagenes/[0-9a-f-]{36}", message = "debe empezar con http:// o https://")
     private String imagenUrl;
     @PositiveOrZero
     private BigDecimal precioVenta;

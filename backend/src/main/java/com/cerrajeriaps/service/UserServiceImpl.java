@@ -49,8 +49,13 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public List<UserResponse> findAll() {
-        return userRepository.findAll().stream().map(userMapper::toResponse).toList();
+    public List<UserResponse> findAll(String currentEmail) {
+        List<UserResponse> users = userRepository.findAll().stream().map(userMapper::toResponse).toList();
+        boolean admin = users.stream().anyMatch(user -> user.isAdmin() && user.getEmail().equals(currentEmail));
+        if (!admin) {
+            users.stream().filter(user -> !user.getEmail().equals(currentEmail)).forEach(user -> user.setPendingEmail(null));
+        }
+        return users;
     }
 
     // Transactional: if the invitation cannot be sent, the user is not created and can be added again
@@ -70,6 +75,7 @@ public class UserServiceImpl implements UserService {
         boolean invite = isBlank(userRequest.getPassword());
         user.setPassword(this.passwordEncoder.encode(invite ? UUID.randomUUID().toString() : userRequest.getPassword()));
         user.setHasPassword(!invite);
+        user.setAdmin(Boolean.TRUE.equals(userRequest.getAdmin()));
 
         try {
             user = this.userRepository.save(user);
@@ -86,13 +92,44 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public UserResponse updateUser(UserRequest userRequest, UUID publicId){
+    public UserResponse updateUser(UserRequest userRequest, UUID publicId, String currentEmail){
         // Otherwise any user could enter with the account of another, or skip the current password in their own
         if (userRequest.getPassword() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contraseña solo la puede cambiar su dueño, desde Ajustes");
         }
         User user = userRepository.findByPublicId(publicId).orElseThrow(()-> new UserNotFoundException("User not found."));
-        return userMapper.toResponse(update(user, userRequest));
+        String previousEmail = user.getEmail();
+        boolean emailChanges = userRequest.getEmail() != null && !userRequest.getEmail().equals(previousEmail);
+        boolean adminChanges = userRequest.getAdmin() != null && userRequest.getAdmin() != user.isAdmin();
+        if (userRequest.getAdmin() != null) {
+            // With this and deleteUser there is always an admin left
+            // shortcut: two admins that remove each other at the same moment leave none, lock the table if it ever happens
+            if (!userRequest.getAdmin() && user.getEmail().equals(currentEmail)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "No puede dejar de ser administrador por su cuenta. Debe cambiarlo otro administrador.");
+            }
+            user.setAdmin(userRequest.getAdmin());
+        }
+        if (emailChanges || adminChanges) {
+            confirmIdentity(userRequest, currentEmail);
+        }
+        user = update(user, userRequest);
+        if (emailChanges) {
+            mailService.sendEmailChanged(user, previousEmail);
+        }
+        return userMapper.toResponse(user);
+    }
+
+    @Override
+    public void confirmIdentity(UserRequest userRequest, String currentEmail) {
+        confirmIdentity(userRepository.findByEmail(currentEmail).orElseThrow(() -> new UserNotFoundException("User not found.")), userRequest);
+    }
+
+    private void confirmIdentity(User user, UserRequest userRequest) {
+        if (user.isHasPassword()) {
+            checkPassword(user, userRequest.getCurrentPassword());
+        } else {
+            checkGoogle(user, userRequest.getGoogleCredential());
+        }
     }
 
     private User update(User user, UserRequest userRequest) {
@@ -135,19 +172,21 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found."));
         // With the email, whoever finds an open session could ask for a new password and keep the account
         String newEmail = userRequest.getEmail();
-        if (newEmail != null || !isBlank(userRequest.getPassword())) {
-            if (user.isHasPassword()) {
-                checkPassword(user, userRequest.getCurrentPassword());
-            } else {
-                checkGoogle(user, userRequest.getGoogleCredential());
-            }
+        boolean passwordChanges = !isBlank(userRequest.getPassword());
+        if (newEmail != null || passwordChanges) {
+            confirmIdentity(user, userRequest);
         }
         userRequest.setEmail(null);
         user = update(user, userRequest);
         if (newEmail != null) {
             requestEmailChange(user, newEmail);
         }
-        return newSession(user);
+        LoginResponse response = newSession(user);
+        if (!passwordChanges) {
+            // Otherwise a stolen session could renew itself forever
+            response.setToken(null);
+        }
+        return response;
     }
 
     private void requestEmailChange(User user, String newEmail) {
