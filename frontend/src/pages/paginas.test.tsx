@@ -258,18 +258,18 @@ test('un precio cambiado a mano puede volver al de la fórmula', async () => {
   await waitFor(() => {
     escribir(/precio de compra/, '')
     escribir(/precio de compra/, '1.100,50')
-    expect(efectivo.value).toBe('1650,75')
+    expect(efectivo.value).toBe('1651')
   })
   expect(screen.queryByRole('button', { name: /Restablecer precio de la fórmula/ })).toBeNull()
 
   escribir(/venta con efectivo/, '1700')
   fireEvent.click(screen.getByRole('button', { name: /Restablecer precio de la fórmula/ }))
-  expect(efectivo.value).toBe('1650,75')
+  expect(efectivo.value).toBe('1651')
 
   await elegir(/Moneda/, 'Dólares')
   expect(screen.getByLabelText(/venta con efectivo \(US\$\)/)).toBeTruthy()
-  // 1650,75 x 40,5
-  expect(screen.getByText(/66\.855,38/)).toBeTruthy()
+  // 1651 x 40,5
+  expect(screen.getByText(/66\.865,50/)).toBeTruthy()
 })
 
 test('un cliente muestra sus teléfonos y acepta uno pegado sin el evento de pegar', async () => {

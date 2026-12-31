@@ -165,6 +165,7 @@ class MovimientoServiceTests {
     @Test
     void purchasePriceMovesOnlyTheSalePricesThatFollowTheFormula() {
         Articulo articulo = new Articulo();
+        articulo.setMoneda("pesos");
         articulo.setUltimoPrecioCompra(new java.math.BigDecimal("100"));
         articulo.setPrecioVentaEfectivo(new java.math.BigDecimal("166.00"));
         articulo.setPrecioVentaTarjeta(new java.math.BigDecimal("250.00"));
@@ -172,8 +173,28 @@ class MovimientoServiceTests {
         new PriceFormulaService(configuracionRepository, articuloRepository)
                 .changePurchasePrice(articulo, new java.math.BigDecimal("200"));
 
-        assertEquals(new java.math.BigDecimal("332.00"), articulo.getPrecioVentaEfectivo());
+        assertEquals(new java.math.BigDecimal("332"), articulo.getPrecioVentaEfectivo());
         assertEquals(new java.math.BigDecimal("250.00"), articulo.getPrecioVentaTarjeta());
+    }
+
+    @Test
+    void purchasePriceRoundsFormulaPricesForPesosButNotDollars() {
+        Articulo pesos = new Articulo();
+        pesos.setMoneda("pesos");
+        pesos.setUltimoPrecioCompra(new java.math.BigDecimal("100"));
+        pesos.setPrecioVentaEfectivo(new java.math.BigDecimal("166"));
+
+        Articulo dolares = new Articulo();
+        dolares.setMoneda("dolares");
+        dolares.setUltimoPrecioCompra(new java.math.BigDecimal("100"));
+        dolares.setPrecioVentaEfectivo(new java.math.BigDecimal("166"));
+
+        PriceFormulaService formulas = new PriceFormulaService(configuracionRepository, articuloRepository);
+        formulas.changePurchasePrice(pesos, new java.math.BigDecimal("100.50"));
+        formulas.changePurchasePrice(dolares, new java.math.BigDecimal("100.50"));
+
+        assertEquals(new java.math.BigDecimal("167"), pesos.getPrecioVentaEfectivo());
+        assertEquals(new java.math.BigDecimal("166.83"), dolares.getPrecioVentaEfectivo());
     }
 
     @Test
