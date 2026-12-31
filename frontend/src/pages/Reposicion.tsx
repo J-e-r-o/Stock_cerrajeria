@@ -25,7 +25,6 @@ import { rutaArticulo } from '../articulos'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
-import { usePorPartes } from '../usePorPartes'
 
 type AlertaReposicion = {
   articuloId: number
@@ -79,9 +78,6 @@ export default function Reposicion() {
     queryKey: ['reposicion-sugerencias'],
     queryFn: () => api<SugerenciaCompra[]>('/api/v1/reposicion/sugerencias'),
   })
-
-  const alertasPorPartes = usePorPartes(alertas.data)
-  const sugerenciasPorPartes = usePorPartes(sugerencias.data)
 
   function descargar() {
     const rows = [

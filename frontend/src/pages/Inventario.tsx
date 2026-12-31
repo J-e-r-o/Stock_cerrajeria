@@ -1,6 +1,6 @@
 import {
   Box, Button, Chip, Pagination, Paper, Skeleton, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Typography,
+  TableCell, TableHead, TableRow, Typography,
 } from '@mui/material'
 import EditOutlined from '@mui/icons-material/EditOutlined'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -15,7 +15,6 @@ import CampoTexto from '../CampoTexto'
 import LoadError from '../LoadError'
 import PageHeader from '../PageHeader'
 import TableSkeleton from '../TableSkeleton'
-import { usePorPartes } from '../usePorPartes'
 
 type Articulo = {
   id: number; sku: string; nombre: string; stockMinimo: number
@@ -136,7 +135,7 @@ export default function Inventario() {
       </Stack>
       <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 2 }}>
         <Typography variant="body2" color="textSecondary">
-          {articulos.isLoading ? <Skeleton width={90} /> : encontrados?.length === 1 ? '1 artículo' : `${encontrados?.length ?? 0} artículos`}
+          {articulos.isLoading ? <Skeleton width={90} /> : visibles?.length === 1 ? '1 artículo' : `${visibles?.length ?? 0} artículos`}
         </Typography>
         {filtros.map(({ label, quitar }) => <Chip key={label} label={label} onDelete={quitar} />)}
       </Stack>
